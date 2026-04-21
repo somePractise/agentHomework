@@ -2,10 +2,10 @@
 
 Status: PROPOSED
 Date: 2026-04-21
-Revision: 2 (post-Grok review 2026-04-21 — addresses P2 findings)
+Revision: 3 (post-Codex review 2026-04-21 — addresses P1/P2 findings)
 Author: Daniel Turcu (Thinking in Code)
 Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2)
-Codex review: PENDING — required before ACCEPTED
+Codex review: 2026-04-21 — FAIL (4 P1, 4 P2); all findings addressed in rev3
 Supersedes: —
 
 ---
@@ -29,16 +29,18 @@ evidence, assessor preference, and toolchain cost.
 ## Decision drivers
 
 1. **ISO 26262 tool qualification (ASIL B)** — the compiler must have qualification
-   documentation (TCL 2 at minimum per ISO 26262-8:11). The qualification dossier must
-   be available and applicable to the TC377 target.
+   documentation. Tool Confidence Level (TCL) is a project-specific outcome of TI/TD
+   analysis per ISO 26262-8:11.4.5; it is not a fixed minimum. The qualification dossier
+   (Compiler Qkit and Library Qkit) must be available and applicable to the TC377 target.
 
 2. **Community edition accessibility** — MiniAUTOSAR's open-core thesis requires that the
    community edition can be built by anyone. A toolchain with a completely free (beer-free)
    option for non-safety builds lowers the barrier significantly.
 
-3. **Assessor compatibility** — TUV SUD, TUV Rheinland, and Bureau Veritas all have
-   preferences for toolchains they have seen in prior assessments. An unfamiliar toolchain
-   does not block certification but increases assessor effort and risk.
+3. **Assessor compatibility** — Automotive functional safety assessors have preferences
+   for toolchains they have seen in prior assessments. TÜV NORD is the publicly documented
+   certifying body for the HighTec Safety Compiler. An unfamiliar toolchain does not block
+   certification but increases assessor effort and risk.
 
 4. **Cost** — toolchain license cost is a direct project cost for the qualified edition.
 
@@ -80,8 +82,9 @@ HighTec distributes a GCC-based TriCore compiler. Two tiers:
 - Commercial tier pricing requires verification (contact HighTec sales)
 - HighTec is a smaller vendor; long-term support risk vs Altium/TASKING
 
-**Qualification status:** HighTec Safety Compiler has a published TÜV-certified qualification
-report (TÜV SÜD or equivalent). Verify exact coverage and version before use.
+**Qualification status:** HighTec Safety Compiler has a published TÜV NORD-certified
+qualification report (Compiler Qkit). A separate Library Qkit covers libgcc, libc, and
+startup routines. Verify exact coverage and version before use.
 
 ### Option B: Tasking VX-TriCore
 
@@ -142,9 +145,9 @@ Rationale:
    ships HighTec GCC in AURIX Development Studio. iLLD examples include HighTec build
    support. This reduces integration friction for a new developer.
 
-5. **Assessor familiarity.** HighTec Safety Compiler with TÜV qualification is accepted
-   by TUV SUD, TUV Rheinland, and Bureau Veritas in AURIX automotive projects. It is not
-   as dominant as Tasking in Tier-1 supplier chains, but it is not unusual.
+5. **Assessor familiarity.** HighTec Safety Compiler is TÜV NORD-certified; TÜV NORD is
+   the publicly documented certifying body. It is recognized in AURIX automotive projects.
+   It is not as dominant as Tasking in Tier-1 supplier chains, but it is not unusual.
 
 **Rejected: Option B (Tasking):**
 - No free tier blocks community edition. MiniAUTOSAR's open-core competitive claim
@@ -162,16 +165,21 @@ add Tasking support as Option C (dual toolchain) at that time. Do not pre-empt.
 
 ### Phase 1: CMake toolchain file (1-2 days)
 
-1. Write `cmake/toolchain-tricore-hightec.cmake`:
+1. `cmake/toolchain-tricore-hightec.cmake` (completed in PR #1):
    - `CMAKE_SYSTEM_PROCESSOR = tricore`
-   - `CMAKE_C_COMPILER = tricore-elf-gcc` (free tier) or `tricore-elf-gcc` (HighTec Safety)
-   - Appropriate `-mcpu=tc37xx` flag
-   - Standard TriCore ABI flags: `-mregparm=0`, no float ABI confusion
-   - `CMAKE_EXE_LINKER_FLAGS`: link script path, `--gc-sections`
-   - Remove or gate `-Wpedantic` (TriCore GCC extensions are non-pedantic)
+   - `CMAKE_C_COMPILER = tricore-elf-gcc` (binary name for both free and Safety tiers)
+   - `-mcpu=${TRICORE_CPU}` (default: tc37xx)
+   - `-mhard-float` (TC377 has a hardware FPU — required for correct float ABI)
+   - `CMAKE_EXE_LINKER_FLAGS`: linker script path, `--gc-sections`
+   - `-Wpedantic` removed (TriCore GCC uses non-standard extensions)
+   - SDA register initialization (A0/A1/A8/A9) is handled by `startup_tc377.c`, not
+     compiler flags. `-mregparm` is an x86-only flag; it does not exist for TriCore.
+   - Stale `tools/toolchain-tc3xx-*.cmake` files removed from repo in this revision.
 
 2. Verify the free HighTec tier builds the repo's BSW sources without errors.
-   Expected: same semantics as x86-64 GCC for the host mock build.
+   BSW sources that compile clean on x86-64 GCC should also compile on TriCore GCC.
+   C ABI assumptions differ (struct alignment, pointer width, size_t); any port-specific
+   casts or size assumptions require explicit review for TriCore targets.
 
 3. Add a `cmake/toolchain-tricore-hightec-safety.cmake` stub for the qualified tier.
    Identical to the free-tier file except the compiler path and any safety-specific flags.
@@ -225,15 +233,31 @@ availability of the commercial license.
 
 Per ISO 26262-8:11, the HighTec Safety Compiler requires:
 
-- **Tool Classification:** TCL 2 minimum for a compiler producing code in the safety path
-  (no independent checker output available at v0.1 scope).
-- **Qualification method:** qualification dossier from HighTec (TÜV-certified validation
-  report + tool release notes with known-error list).
-- **Version freeze:** exact compiler version must be frozen and documented before any
-  safety-relevant build artifact is produced.
-- **Known-error list:** HighTec publishes errata per compiler version. Errata must be
-  reviewed against the code patterns used in MiniAUTOSAR. Any applicable erratum must
-  be either avoided or mitigated (e.g. by code review or secondary analysis).
+- **Tool Confidence Level (TCL):** TCL is a project-specific outcome of TI (Tool Impact)
+  and TD (Tool Detection) analysis per ISO 26262-8:11.4.5. "TCL 2 minimum" is not a rule.
+  For a compiler in the safety path with no independent checker output (TI=2, TD=0 at
+  v0.1 scope), the expected result is **TCL 3**. HighTec Qkit documentation for TC3xx
+  reports TCL 3 results for the Safety Compiler. The project shall conduct its own TI/TD
+  analysis before producing any safety-relevant artifact, document the result in the tool
+  qualification record, and not assume a lower classification without documented evidence.
+
+- **Compiler Qualification Kit (Qkit):** HighTec distributes a Compiler Qkit — a TÜV
+  NORD-certified validation report, tool release notes, and known-error list covering the
+  Safety Compiler for TC3xx. This is the primary qualification artifact for the compiler.
+
+- **Library Qualification Kit (Qkit-Lib):** HighTec distributes a separate Library Qkit
+  covering `libgcc`, `libc`, startup routines, and math helpers linked into every binary.
+  Any safety-relevant build must be qualified against **both** the Compiler Qkit and the
+  Library Qkit. The library dossier review is a v0.1 gate item; no safety artifact may be
+  produced without it.
+
+- **Version freeze:** the exact compiler and library version must be frozen and documented
+  in the tool qualification record before any safety-relevant build artifact is produced.
+
+- **Known-error list:** HighTec publishes errata per compiler and library version. All
+  errata must be reviewed against the code patterns used in MiniAUTOSAR. Any applicable
+  erratum must be either avoided by code change or mitigated by code review or secondary
+  static analysis.
 
 ---
 
@@ -258,7 +282,6 @@ Per ISO 26262-8:11, the HighTec Safety Compiler requires:
 This ADR requires Codex + Grok review before toolchain setup begins (per dual-review rule:
 MCAL/toolchain decisions are Codex-tier-gated).
 
-Grok review: by Daniel externally.
-Codex review: run /codex review on this file before marking ACCEPTED.
-
-Status changes to ACCEPTED after both reviews complete and findings are addressed.
+Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2).
+Codex review: 2026-04-21 — FAIL (4 P1, 4 P2 in rev2); rev3 addresses all findings.
+Re-review required after rev3 before marking ACCEPTED.
