@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="Dma">
+      <CHANNEL ID="0" HW-ENABLE="false" />
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="Det">
+      <ERROR-BUFFER-SIZE>100</ERROR-BUFFER-SIZE>
+      <DEBUG-ENABLED>false</DEBUG-ENABLED>
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

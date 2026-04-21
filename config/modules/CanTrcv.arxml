@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="CanTrcv">
+      <TRANSCEIVERS>
+        <TRANSCEIVER ID="0" CONTROLLER-ID="0" NETWORK="0" WAKEUP-SOURCE="CAN" />
+      </TRANSCEIVERS>
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

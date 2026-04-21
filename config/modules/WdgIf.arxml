@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="WdgIf">
+      <DEVICES>
+        <DEVICE ID="0" NAME="MainWdg" DEFAULT-MODE="SLOW" DEFAULT-TIMEOUT="200" SLOW-TIMEOUT="200" FAST-TIMEOUT="50"/>
+      </DEVICES>
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="Com">
+      <PDUS>
+        <PDU ID="0" NAME="DemoStatus" LENGTH="8" TX-PERIOD-MS="100" />
+        <PDU ID="1" NAME="DemoCommand" LENGTH="2" RX-DEADLINE-MS="500" />
+      </PDUS>
+      <SIGNALS>
+        <SIGNAL ID="0" NAME="TempC" PDU-ID="0" OFFSET="0" LENGTH="2" />
+        <SIGNAL ID="1" NAME="Vbatt" PDU-ID="0" OFFSET="2" LENGTH="2" />
+        <SIGNAL ID="2" NAME="Tick" PDU-ID="0" OFFSET="4" LENGTH="2" />
+        <SIGNAL ID="3" NAME="Flags" PDU-ID="0" OFFSET="6" LENGTH="1" />
+        <SIGNAL ID="4" NAME="LedCommand" PDU-ID="1" OFFSET="0" LENGTH="1" />
+        <SIGNAL ID="5" NAME="SleepReq" PDU-ID="1" OFFSET="1" LENGTH="1" />
+      </SIGNALS>
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

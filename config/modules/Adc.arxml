@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="Adc">
+      <GROUP ID="0" NOTIFICATION="App_AdcGroup0Notification">
+        <CHANNEL ID="20" />
+        <CHANNEL ID="7" />
+      </GROUP>
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

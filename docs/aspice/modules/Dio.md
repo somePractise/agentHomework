@@ -1,0 +1,27 @@
+# Module Dio
+
+## Status
+- Implementation status: MVP
+- Primary location: src/Dio
+
+## Requirements (SWE.1)
+- Dio-REQ-001: Provide AUTOSAR-conformant public APIs per module header.
+- Dio-REQ-002: Validate parameters and report Det errors on misuse.
+- Dio-REQ-003: Support integration within the configured AUTOSAR stack.
+
+## Architecture and Design (SWE.2/SWE.3)
+- Public APIs: see src/Dio/Dio.h
+- Dependencies: see include statements in src/Dio/Dio.c
+
+## Implementation Evidence (SWE.4)
+- src/Dio/Dio.c
+- src/Dio/Dio.h
+
+## Unit Test Evidence (SWE.5)
+- Planned (see docs/aspice/SWE_UNIT_TEST.md)
+
+## Integration Test Evidence (SWE.6)
+- See docs/aspice/SWE_INTEGRATION_TEST.md
+
+## Gaps and Actions
+- Review against AUTOSAR SWS for full compliance; add missing behaviors and tests.

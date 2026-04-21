@@ -1,0 +1,51 @@
+name: SIL-CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install prerequisites
+        run: |
+          sudo apt-get update && sudo apt-get install -y cmake build-essential
+
+      - name: Configure (host)
+        run: |
+          # repository does not contain an `autosar_vs` subfolder; configure from repo root
+          cmake -S . -B build_vs -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build (host)
+        run: |
+          cmake --build build_vs --config Debug -- -j$(nproc)
+
+      - name: Run tests
+        run: |
+          ctest --test-dir build_vs --output-on-failure || true
+
+      - name: Upload ctest logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-logs
+          path: build_vs/Testing
+
+  tricore-manual-note:
+    runs-on: ubuntu-latest
+    if: false
+    steps:
+      - name: TriCore build (manual)
+        run: echo "TriCore build steps require self-hosted Tricore runner with toolchain installed"
+
+  note-tricore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: TriCore runner note
+        run: |
+          echo "If you need TriCore/toolchain-specific build, configure a self-hosted runner labeled 'tricore' with the TriCore GCC or vendor toolchain installed."

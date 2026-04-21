@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="Pwm">
+      <CHANNEL ID="0" PORT="33" PIN="6" PERIOD="1000" DUTY="5000" />
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

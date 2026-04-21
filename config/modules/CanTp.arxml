@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="CanTp">
+      <CHANNELS>
+        <CHANNEL ID="0" TX-PDU-ID="4" RX-PDU-ID="5"
+                 TX-BUFFER-LEN="256" RX-BUFFER-LEN="256"
+                 BLOCK-SIZE="8" STMIN="10"
+                 N-BS-MS="1000" N-CR-MS="1000" N-CS-MS="1000"/>
+      </CHANNELS>
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

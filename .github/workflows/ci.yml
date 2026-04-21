@@ -1,0 +1,115 @@
+name: CI - CMake Build and Tests
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake python3 python3-pip
+          python3 -m pip install --upgrade pip
+          python3 -m pip install gcovr bandit
+
+      - name: Configure (host, use host MCAL mocks)
+        run: |
+          mkdir -p build
+          cd build
+          cmake .. -DDISABLE_TARGET_MCAL=ON -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build
+        run: |
+          cd build
+          cmake --build . -- -j$(nproc)
+
+      - name: Run tests (Gate 4 evidence)
+        run: |
+          python3 tools/run_ctest_evidence.py --build-dir build --out-dir evidence/04_Implementation_Verification/ctest
+
+      - name: Coverage report (Gate 4 evidence)
+        if: always()
+        run: |
+          mkdir -p evidence/04_Implementation_Verification/coverage
+          gcovr -r . --object-directory build --json-summary -o evidence/04_Implementation_Verification/coverage/summary.json || true
+          gcovr -r . --object-directory build --xml-pretty -o evidence/04_Implementation_Verification/coverage/coverage.xml || true
+          gcovr -r . --object-directory build --html-details -o evidence/04_Implementation_Verification/coverage/coverage.html || true
+
+      - name: Quality gates (Gate 4.5)
+        run: |
+          python3 tools/quality_gates.py --quality-gates docs/QUALITY_GATES.md --gcovr-summary evidence/04_Implementation_Verification/coverage/summary.json
+
+      - name: Validate generated config (no changes allowed)
+        run: |
+          python3 -V
+          python3 tools/generate_config.py --input-dir config/modules --output generated
+          git status --porcelain
+          git diff --exit-code generated || (echo "generated/ differs from committed state" && exit 2)
+
+      - name: Doc lint (Gate 0/1)
+        run: |
+          python3 tools/doc_lint.py --product-scope docs/PRODUCT_SCOPE.md --min-reqs 8 --require SRS --require SWAD --require SWDD --require SWUT
+
+      - name: Generate traceability matrix (Gate 3)
+        run: |
+          python3 tools/generate_traceability_matrix.py --product-scope docs/PRODUCT_SCOPE.md
+          git diff --exit-code evidence/03_Requirements_Architecture/TRACEABILITY_MATRIX.csv || (echo "TRACEABILITY_MATRIX.csv differs from generated state" && exit 2)
+
+      - name: Traceability lint (Gate 3)
+        run: |
+          python3 tools/traceability_lint.py --product-scope docs/PRODUCT_SCOPE.md --min-reqs 8
+
+      - name: Evidence pack lint (process)
+        run: |
+          python3 tools/evidence_pack_lint.py
+
+      - name: Static analysis (cppcheck)
+        run: |
+          sudo apt-get install -y cppcheck
+          mkdir -p evidence/04_Implementation_Verification/static_analysis
+          cppcheck --enable=warning,style,performance --suppress=missingIncludeSystem --error-exitcode=2 -q src mcal 2> evidence/04_Implementation_Verification/static_analysis/cppcheck.txt
+
+      - name: Security scan (Bandit) (Gate 8)
+        run: |
+          mkdir -p evidence/04_Implementation_Verification/security
+          bandit -r tools -f json -o evidence/04_Implementation_Verification/security/bandit_tools.json
+
+      - name: Capture tool versions (Gate 7)
+        if: always()
+        run: |
+          python3 tools/capture_tool_versions.py
+
+      - name: Build submission package (Gate 9)
+        if: always()
+        run: |
+          python3 tools/package_submission.py
+
+      - name: Gate 5 dossier check
+        if: always()
+        run: |
+          python3 tools/gate5_check.py --require-package
+
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-evidence
+          path: |
+            evidence/04_Implementation_Verification/
+            evidence/05_Submission_Package/
+            evidence/02_Quality_CM/
+            evidence/03_Requirements_Architecture/
+            build/Testing/
+
+      - name: List build artifacts
+        if: always()
+        run: |
+          ls -la build || true

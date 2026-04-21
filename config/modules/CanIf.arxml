@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="CanIf">
+      <CONTROLLERS>
+        <CONTROLLER ID="0" />
+      </CONTROLLERS>
+      <PDUS>
+        <PDU ID="0" NAME="DemoStatus" CAN-ID="0x100" HTH="0" HRH="0" IS-TX="true" />
+        <PDU ID="1" NAME="DemoCommand" CAN-ID="0x101" HTH="0" HRH="0" IS-TX="false" />
+        <PDU ID="2" NAME="NmTx" CAN-ID="0x600" HTH="0" HRH="0" IS-TX="true" />
+        <PDU ID="3" NAME="NmRx" CAN-ID="0x600" HTH="0" HRH="0" IS-TX="false" />
+        <PDU ID="4" NAME="CanTpTx" CAN-ID="0x700" HTH="0" HRH="0" IS-TX="true" />
+        <PDU ID="5" NAME="CanTpRx" CAN-ID="0x701" HTH="0" HRH="0" IS-TX="false" />
+      </PDUS>
+    </MODULE>
+  </ECUC>
+</AUTOSAR>

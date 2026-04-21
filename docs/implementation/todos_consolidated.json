@@ -1,0 +1,6 @@
+{
+  "deprecated": true,
+  "message": "This file is deprecated. Use docs/implementation/TODOS.md as the single canonical TODO worklist.",
+  "replacement": "docs/implementation/TODOS.md",
+  "date": "2026-02-07"
+}

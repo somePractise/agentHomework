@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<AUTOSAR>
+  <ECUC>
+    <MODULE SHORT-NAME="Mcu">
+      <CLOCKS>
+        <CLOCK SOURCE="FOSC" FREQUENCY="20000000" />
+        <CLOCK SOURCE="FPLL" FREQUENCY="200000000" />
+        <CLOCK SOURCE="FBACK" FREQUENCY="100000000" />
+      </CLOCKS>
+    </MODULE>
+  </ECUC>
+</AUTOSAR>
