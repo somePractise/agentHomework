@@ -19,18 +19,19 @@
 #define ECUM_MODULE_ID           10u
 
 /* API IDs */
-#define ECUM_INIT_API_ID         0u
-#define ECUM_STARTUP_TWO_API_ID  1u
-#define ECUM_STARTUP_THREE_API_ID 2u
-#define ECUM_SHUTDOWN_API_ID     3u
-#define ECUM_GODOWN_API_ID       4u
-#define ECUM_GOSLEEP_API_ID      5u
-#define ECUM_REQUEST_RUN_API_ID  6u
-#define ECUM_ENABLE_WAKEUP_API_ID 7u
+#define ECUM_INIT_API_ID           0u
+#define ECUM_STARTUP_TWO_API_ID    1u
+#define ECUM_STARTUP_THREE_API_ID  2u
+#define ECUM_SHUTDOWN_API_ID       3u
+#define ECUM_GODOWN_API_ID         4u
+#define ECUM_GOSLEEP_API_ID        5u
+#define ECUM_REQUEST_RUN_API_ID    6u
+#define ECUM_ENABLE_WAKEUP_API_ID  7u
 #define ECUM_DISABLE_WAKEUP_API_ID 8u
-#define ECUM_CHECK_WAKEUP_API_ID 9u
-#define ECUM_GET_STATE_API_ID    10u
-#define ECUM_SET_WAKEUP_API_ID    11u
+#define ECUM_CHECK_WAKEUP_API_ID   9u
+#define ECUM_GET_STATE_API_ID      10u
+#define ECUM_SET_WAKEUP_API_ID     11u
+#define ECUM_STARTUP_ONE_API_ID    12u
 
 /* Error IDs */
 #define ECUM_E_UNINIT            0x01u

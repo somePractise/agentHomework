@@ -46,7 +46,7 @@ Std_ReturnType PduR_Routing_Transmit(PduIdType TxPduId, const PduInfoType* PduIn
 void PduR_Routing_RxIndication(PduIdType RxPduId, const PduInfoType* PduInfoPtr)
 {
     if (PduInfoPtr == NULL_PTR) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_POINTER);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANIF_RX_INDICATION_API_ID, PDUR_E_PARAM_POINTER);
         return;
     }
     if (PduR_ConfigPtr == NULL_PTR) {

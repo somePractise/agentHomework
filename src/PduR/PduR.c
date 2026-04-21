@@ -68,7 +68,7 @@ void PduR_CanIfRxIndication(
 )
 {
     if (PduInfoPtr == NULL_PTR) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_POINTER);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANIF_RX_INDICATION_API_ID, PDUR_E_PARAM_POINTER);
         return;
     }
 
@@ -125,22 +125,22 @@ BufReq_ReturnType PduR_CanTpStartOfReception(
     (void)info;
 
     if (bufferSizePtr == NULL_PTR) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_POINTER);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_START_OF_RECEPTION_API_ID, PDUR_E_PARAM_POINTER);
         return BUFREQ_NOT_OK;
     }
 
     if (PduR_Initialized == FALSE) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_UNINIT);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_START_OF_RECEPTION_API_ID, PDUR_E_UNINIT);
         return BUFREQ_NOT_OK;
     }
 
     if (RxPduId >= PDUR_MAX_PDU_COUNT) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_START_OF_RECEPTION_API_ID, PDUR_E_PARAM_PDU_ID);
         return BUFREQ_NOT_OK;
     }
     if (PduR_ConfigPtr != NULL_PTR &&
         PduR_ConfigPtr->RoutingPaths[RxPduId].UpperLayer != PDUR_UPPER_CANTP) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_START_OF_RECEPTION_API_ID, PDUR_E_PARAM_PDU_ID);
         return BUFREQ_NOT_OK;
     }
 
@@ -163,22 +163,22 @@ BufReq_ReturnType PduR_CanTpCopyRxData(
 )
 {
     if (info == NULL_PTR || info->SduDataPtr == NULL_PTR || bufferSizePtr == NULL_PTR) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_POINTER);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_COPY_RX_DATA_API_ID, PDUR_E_PARAM_POINTER);
         return BUFREQ_NOT_OK;
     }
 
     if (PduR_Initialized == FALSE) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_UNINIT);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_COPY_RX_DATA_API_ID, PDUR_E_UNINIT);
         return BUFREQ_NOT_OK;
     }
 
     if (RxPduId >= PDUR_MAX_PDU_COUNT) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_COPY_RX_DATA_API_ID, PDUR_E_PARAM_PDU_ID);
         return BUFREQ_NOT_OK;
     }
     if (PduR_ConfigPtr != NULL_PTR &&
         PduR_ConfigPtr->RoutingPaths[RxPduId].UpperLayer != PDUR_UPPER_CANTP) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_COPY_RX_DATA_API_ID, PDUR_E_PARAM_PDU_ID);
         return BUFREQ_NOT_OK;
     }
 
@@ -204,22 +204,22 @@ BufReq_ReturnType PduR_CanTpCopyTxData(
 )
 {
     if (info == NULL_PTR || availableDataPtr == NULL_PTR) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_POINTER);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_COPY_TX_DATA_API_ID, PDUR_E_PARAM_POINTER);
         return BUFREQ_NOT_OK;
     }
 
     if (PduR_Initialized == FALSE) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_UNINIT);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_COPY_TX_DATA_API_ID, PDUR_E_UNINIT);
         return BUFREQ_NOT_OK;
     }
 
     if (TxPduId >= PDUR_MAX_PDU_COUNT) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_COPY_TX_DATA_API_ID, PDUR_E_PARAM_PDU_ID);
         return BUFREQ_NOT_OK;
     }
     if (PduR_ConfigPtr != NULL_PTR &&
         PduR_ConfigPtr->RoutingPaths[TxPduId].UpperLayer != PDUR_UPPER_CANTP) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_CANTP_COPY_TX_DATA_API_ID, PDUR_E_PARAM_PDU_ID);
         return BUFREQ_NOT_OK;
     }
 
@@ -286,28 +286,28 @@ Std_ReturnType PduR_TpTransmit(
 )
 {
     if (data == NULL_PTR) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_POINTER);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_TRANSMIT_API_ID, PDUR_E_PARAM_POINTER);
         return E_NOT_OK;
     }
 
     if (PduR_Initialized == FALSE) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_UNINIT);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_TRANSMIT_API_ID, PDUR_E_UNINIT);
         return E_NOT_OK;
     }
 
     if (TxPduId >= PDUR_MAX_PDU_COUNT) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
         return E_NOT_OK;
     }
 
     if (PduR_ConfigPtr != NULL_PTR &&
         PduR_ConfigPtr->RoutingPaths[TxPduId].UpperLayer != PDUR_UPPER_CANTP) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
         return E_NOT_OK;
     }
 
     if (length == 0u || length > PDUR_TP_BUFFER_LENGTH) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
         return E_NOT_OK;
     }
 
@@ -337,23 +337,23 @@ Std_ReturnType PduR_TpReceive(
 )
 {
     if (data == NULL_PTR || length == NULL_PTR) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_POINTER);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_RECEIVE_API_ID, PDUR_E_PARAM_POINTER);
         return E_NOT_OK;
     }
 
     if (PduR_Initialized == FALSE) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_UNINIT);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_RECEIVE_API_ID, PDUR_E_UNINIT);
         return E_NOT_OK;
     }
 
     if (RxPduId >= PDUR_MAX_PDU_COUNT) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_RECEIVE_API_ID, PDUR_E_PARAM_PDU_ID);
         return E_NOT_OK;
     }
 
     if (PduR_ConfigPtr != NULL_PTR &&
         PduR_ConfigPtr->RoutingPaths[RxPduId].UpperLayer != PDUR_UPPER_CANTP) {
-        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TRANSMIT_API_ID, PDUR_E_PARAM_PDU_ID);
+        Det_ReportError(PDUR_MODULE_ID, 0u, PDUR_TP_RECEIVE_API_ID, PDUR_E_PARAM_PDU_ID);
         return E_NOT_OK;
     }
 

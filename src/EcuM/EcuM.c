@@ -92,7 +92,7 @@ void EcuM_Init(const EcuM_ConfigType* ConfigPtr)
 void EcuM_StartupOne(void)
 {
     if (EcuM_Initialized == FALSE) {
-        Det_ReportError(ECUM_MODULE_ID, 0u, ECUM_STARTUP_TWO_API_ID, ECUM_E_UNINIT);
+        Det_ReportError(ECUM_MODULE_ID, 0u, ECUM_STARTUP_ONE_API_ID, ECUM_E_UNINIT);
         return;
     }
 

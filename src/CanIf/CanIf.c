@@ -169,17 +169,17 @@ Std_ReturnType CanIf_GetControllerMode(
 )
 {
     if (ControllerModePtr == NULL_PTR) {
-        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_SET_CONTROLLER_MODE_API_ID, CANIF_E_PARAM_POINTER);
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_GET_CONTROLLER_MODE_API_ID, CANIF_E_PARAM_POINTER);
         return E_NOT_OK;
     }
 
     if (ControllerId >= CANIF_MAX_CONTROLLERS) {
-        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_SET_CONTROLLER_MODE_API_ID, CANIF_E_PARAM_CONTROLLER);
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_GET_CONTROLLER_MODE_API_ID, CANIF_E_PARAM_CONTROLLER);
         return E_NOT_OK;
     }
 
     if (CanIf_Initialized == FALSE) {
-        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_SET_CONTROLLER_MODE_API_ID, CANIF_E_UNINIT);
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_GET_CONTROLLER_MODE_API_ID, CANIF_E_UNINIT);
         return E_NOT_OK;
     }
 
@@ -274,12 +274,12 @@ void CanIf_RxIndication(
     }
 
     if (Mailbox->length > CANIF_MAX_CAN_DLC) {
-        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_TRANSMIT_API_ID, CANIF_E_PARAM_LENGTH);
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_RXINDICATION_API_ID, CANIF_E_PARAM_LENGTH);
         return;
     }
 
     if (Mailbox->ControllerId >= CANIF_MAX_CONTROLLERS) {
-        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_TRANSMIT_API_ID, CANIF_E_PARAM_CONTROLLER);
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_RXINDICATION_API_ID, CANIF_E_PARAM_CONTROLLER);
         return;
     }
 

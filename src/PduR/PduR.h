@@ -22,8 +22,15 @@
 #define PDUR_MODULE_ID           21u
 
 /* API IDs */
-#define PDUR_INIT_API_ID         0u
-#define PDUR_TRANSMIT_API_ID     1u
+#define PDUR_INIT_API_ID                     0u
+#define PDUR_TRANSMIT_API_ID                 1u
+#define PDUR_CANIF_RX_INDICATION_API_ID      2u
+#define PDUR_CANIF_TX_CONFIRMATION_API_ID    3u
+#define PDUR_CANTP_START_OF_RECEPTION_API_ID 4u
+#define PDUR_CANTP_COPY_RX_DATA_API_ID       5u
+#define PDUR_CANTP_COPY_TX_DATA_API_ID       6u
+#define PDUR_TP_TRANSMIT_API_ID              7u
+#define PDUR_TP_RECEIVE_API_ID               8u
 
 /* Error IDs */
 #define PDUR_E_UNINIT            0x01u

@@ -23,19 +23,20 @@
 #define CANIF_MODULE_ID           23u
 
 /* API IDs */
-#define CANIF_INIT_API_ID         0u
-#define CANIF_SET_CONTROLLER_MODE_API_ID 1u
-#define CANIF_TRANSMIT_API_ID     2u
-#define CANIF_SET_PDU_MODE_API_ID 3u
-#define CANIF_GET_PDU_MODE_API_ID 4u
-#define CANIF_SET_DYNAMIC_TX_ID_API_ID 5u
-#define CANIF_SET_TRCV_MODE_API_ID 6u
-#define CANIF_GET_TRCV_MODE_API_ID 7u
-#define CANIF_CHECK_WAKEUP_API_ID 8u
-#define CANIF_RXINDICATION_API_ID 9u
-#define CANIF_TXCONFIRMATION_API_ID 10u
-#define CANIF_CONTROLLERBUSOFF_API_ID 11u
+#define CANIF_INIT_API_ID                     0u
+#define CANIF_SET_CONTROLLER_MODE_API_ID      1u
+#define CANIF_TRANSMIT_API_ID                 2u
+#define CANIF_SET_PDU_MODE_API_ID             3u
+#define CANIF_GET_PDU_MODE_API_ID             4u
+#define CANIF_SET_DYNAMIC_TX_ID_API_ID        5u
+#define CANIF_SET_TRCV_MODE_API_ID            6u
+#define CANIF_GET_TRCV_MODE_API_ID            7u
+#define CANIF_CHECK_WAKEUP_API_ID             8u
+#define CANIF_RXINDICATION_API_ID             9u
+#define CANIF_TXCONFIRMATION_API_ID           10u
+#define CANIF_CONTROLLERBUSOFF_API_ID         11u
 #define CANIF_CONTROLLERMODEINDICATION_API_ID 12u
+#define CANIF_GET_CONTROLLER_MODE_API_ID      13u
 
 /* Error IDs */
 #define CANIF_E_UNINIT            0x01u

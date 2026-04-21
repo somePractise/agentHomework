@@ -86,7 +86,7 @@ Std_ReturnType Com_SendSignal(
     }
 
     if (Com_ConfigPtr == NULL_PTR) {
-        Det_ReportError(COM_MODULE_ID, 0u, COM_INIT_API_ID, COM_E_UNINIT);
+        Det_ReportError(COM_MODULE_ID, 0u, COM_SEND_SIGNAL_API_ID, COM_E_UNINIT);
         return E_NOT_OK;
     }
 
