@@ -6,7 +6,12 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
 # Compiler flags
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -Wpedantic")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra")
+# -Wpedantic is suppressed for TriCore: HighTec GCC uses GNU C extensions
+# (interrupt attributes, __builtin_tricore_*) that are rejected by pedantic.
+if(NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "tricore")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wpedantic")
+endif()
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fdata-sections -ffunction-sections")
 
 # Option to enable coverage instrumentation (Gate 4 evidence)
