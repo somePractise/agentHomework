@@ -1,18 +1,31 @@
 /* tc377.ld — Linker script for Infineon TC377 (HITEX KIT_A2G_TC377_5V_TRB_S)
  *
- * Memory map per TC37x User Manual V1.1+:
- *   PMU0 PFlash  0x80000000  4MB    (cached, primary flash)
- *   PMU0 PFlash  0xA0000000  4MB    (non-cached mirror)
+ * Reference: TC37x User Manual V1.1+, Chapter "Memory Map and Memory Protection"
+ *   https://www.infineon.com/dgdl/Infineon-AURIX_TC37x-UserManual-v01_10-EN.pdf
+ *   (search "AURIX TC37x User Manual" on infineon.com for latest version)
+ *
+ * Memory map (TC377, single-core bring-up on CPU0):
+ *   PMU0 PFlash  0x80000000  4MB    (cached)     — code, const, rodata
+ *   PMU0 PFlash  0xA0000000  4MB    (non-cached) — mirror; use for DMA-target buffers
  *   PMU1 PFlash  0x80400000  4MB    (cached)
- *   DFlash0      0xAF000000  768KB  (EEPROM emulation / NvM)
- *   CPU0 DSPR    0x70000000  240KB  (CPU0 local data scratch)
- *   CPU1 DSPR    0x60000000  240KB  (CPU1 local data scratch)
- *   CPU2 DSPR    0x50000000  96KB   (CPU2 local data scratch)
- *   CPU0 PSPR    0x70100000  64KB   (CPU0 local program scratch)
- *   LMU RAM      0xB0000000  32KB   (shared local memory unit)
+ *   DFlash0      0xAF000000  768KB  (non-cached) — NvM / EEPROM emulation
+ *   CPU0 DSPR    0x70000000  240KB  (CPU0 local data scratch) — .data, .bss, stack
+ *   CPU1 DSPR    0x60000000  240KB  (CPU1 local data scratch) — multi-core only
+ *   CPU2 DSPR    0x50000000  96KB   (CPU2 local data scratch) — multi-core only
+ *   CPU0 PSPR    0x70100000  64KB   (CPU0 program scratch) — hot-path code (optional)
+ *   LMU RAM      0xB0000000  32KB   (shared) — inter-core data, if needed
+ *
+ * Cached vs. non-cached:
+ *   0x8xxxxxxx addresses go through the data/instruction cache.
+ *   0xAxxxxxxx addresses bypass the cache (use for DMA-coherent buffers or NvM).
+ *   This script places all code and data in cached regions for v0.1 bring-up.
+ *   Add a non-cached MEMORY region (e.g. PFLASH0_NC at 0xA0000000) when DMA
+ *   coherency is required (Phase 2, DMA bring-up per TARGET_VERIFICATION_CHECKLIST Step 9).
+ *
+ * Board: HITEX KIT_A2G_TC377_5V_TRB_S TriBoard. No external RAM fitted.
  *
  * This script targets single-core bring-up on CPU0.
- * Adjust MEMORY regions for multi-core configurations.
+ * Adjust MEMORY regions and section placement for multi-core configurations.
  */
 
 OUTPUT_FORMAT("elf32-tricore")

@@ -1,8 +1,9 @@
 # TOOLCHAIN_SETUP.md
 
 HighTec GCC for TriCore — installation and first build.
-Covers the free community tier (functional, not ISO 26262 qualified).
-For the qualified tier see [ADR-002](adr/ADR-002-toolchain.md).
+Covers the free community tier: the **community build path** per [ADR-002](adr/ADR-002-toolchain.md).
+Functional builds only — no ISO 26262 credit. The qualified Safety Compiler tier will be
+added in `cmake/toolchain-tricore-hightec-safety.cmake` (Phase 3, ADR-002).
 
 ---
 

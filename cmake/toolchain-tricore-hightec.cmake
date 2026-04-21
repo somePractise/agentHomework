@@ -2,6 +2,12 @@
 #
 # HighTec GCC for TriCore — community (free) tier
 # Target device: Infineon TC377 (AURIX TC3xx family, core TC1.6.2)
+# Toolchain: HighTec Free Entry Toolchain, tested with v4.9.3.x-tricore and later.
+#   Earlier versions (v4.6.x) may not recognise -mcpu=tc37xx — use v4.9.x or newer.
+#
+# Decision: ADR-002 — HighTec GCC chosen for community edition (open-core).
+# Safety note: free-tier builds carry NO ISO 26262 credit.
+#   For qualified builds, use cmake/toolchain-tricore-hightec-safety.cmake (Phase 3, ADR-002).
 #
 # Download free tier: https://free-entry-toolchain.hightec-rt.com/
 # See docs/TOOLCHAIN_SETUP.md for installation instructions.
@@ -27,6 +33,15 @@ if(NOT DEFINED TRICORE_TOOLCHAIN_PREFIX)
     set(TRICORE_TOOLCHAIN_PREFIX "tricore-elf-")
 endif()
 
+# Verify the compiler is findable before CMake silently falls back to the host compiler.
+find_program(_TRICORE_GCC "${TRICORE_TOOLCHAIN_PREFIX}gcc")
+if(NOT _TRICORE_GCC)
+    message(FATAL_ERROR
+        "HighTec TriCore GCC not found: '${TRICORE_TOOLCHAIN_PREFIX}gcc'\n"
+        "Install the free entry toolchain from https://free-entry-toolchain.hightec-rt.com/\n"
+        "and add <install>/bin to PATH, or set -DTRICORE_TOOLCHAIN_PREFIX=<absolute-path>/bin/tricore-elf-")
+endif()
+
 set(CMAKE_C_COMPILER   "${TRICORE_TOOLCHAIN_PREFIX}gcc${CMAKE_EXECUTABLE_SUFFIX}" CACHE PATH "")
 set(CMAKE_CXX_COMPILER "${TRICORE_TOOLCHAIN_PREFIX}g++${CMAKE_EXECUTABLE_SUFFIX}" CACHE PATH "")
 set(CMAKE_ASM_COMPILER "${TRICORE_TOOLCHAIN_PREFIX}gcc${CMAKE_EXECUTABLE_SUFFIX}" CACHE PATH "")
@@ -45,11 +60,13 @@ set(TRICORE_CPU "tc37xx" CACHE STRING "TriCore CPU variant (tc37xx for TC377)")
 
 # --- Compiler flags -----------------------------------------------------------
 # -mcpu=tc37xx        : selects TC377 instruction set and hardware features
-# -mhard-float        : use hardware FPU (TC3xx has single-precision FPU)
+# -mhard-float        : use hardware FPU (TC3xx has single-precision FPU on all cores).
+#                       Community users without FPU hardware should not need -msoft-float;
+#                       TC377 always has a hardware FPU. If linking against a soft-float
+#                       newlib, add -msoft-float and remove -mhard-float.
 # -ffunction-sections : place each function in its own section (enables --gc-sections)
 # -fdata-sections     : place each variable in its own section
 # -fno-common         : no common symbols; required for embedded (prevents silent BSS issues)
-# Note: -mregparm is an x86 flag and does not apply to TriCore.
 set(_TC_FLAGS "-mcpu=${TRICORE_CPU} -mhard-float -ffunction-sections -fdata-sections -fno-common")
 
 set(CMAKE_C_FLAGS_INIT   "${_TC_FLAGS}"                                      CACHE STRING "")

@@ -44,14 +44,28 @@ python tools/validate_config.py --input-dir config/modules
 python tools/generate_config.py --input-dir config/modules --output generated
 ```
 
-### Build
+### Build — host (CI, unit tests)
 
+```bash
+cmake -B build -DDISABLE_TARGET_MCAL=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
-mkdir build
-cd build
-cmake ..
-cmake --build .
+
+### Build — TC377 target (HighTec GCC)
+
+Requires: HighTec free entry toolchain on PATH + iLLD TC3xx extracted.
+See [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) for installation.
+
+```bash
+cmake -B build_tc377 \
+      -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-tricore-hightec.cmake \
+      -DDISABLE_TARGET_MCAL=OFF \
+      -DiLLD_ROOT=/path/to/iLLD_TC3xx
+cmake --build build_tc377
 ```
+
+Flash and hardware verification: [docs/TARGET_VERIFICATION_CHECKLIST.md](docs/TARGET_VERIFICATION_CHECKLIST.md)
 
 ## Included Modules (MVP)
 
