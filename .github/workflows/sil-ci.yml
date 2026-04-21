@@ -19,8 +19,7 @@ jobs:
 
       - name: Configure (host)
         run: |
-          # repository does not contain an `autosar_vs` subfolder; configure from repo root
-          cmake -S . -B build_vs -DCMAKE_BUILD_TYPE=Debug
+          cmake -S . -B build_vs -DCMAKE_BUILD_TYPE=Debug -DDISABLE_TARGET_MCAL=ON
 
       - name: Build (host)
         run: |
