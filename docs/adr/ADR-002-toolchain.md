@@ -2,11 +2,12 @@
 
 Status: PROPOSED
 Date: 2026-04-21
-Revision: 4 (post-Codex re-review 2026-04-21 — addresses 2 new P1s + 3 P2s)
+Revision: 5 (post-Codex re-review 2026-04-21 — addresses 2 more P1s + 2 P2s)
 Author: Daniel Turcu (Thinking in Code)
 Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2)
 Codex review: 2026-04-21 — FAIL (4 P1, 4 P2); all findings addressed in rev3
-Codex re-review: 2026-04-21 — FAIL (2 P1, 3 P2 new); all findings addressed in rev4
+Codex re-review (rev3): 2026-04-21 — FAIL (2 P1, 3 P2); all findings addressed in rev4
+Codex re-review (rev4): 2026-04-21 — FAIL (2 P1, 2 P2); all findings addressed in rev5
 Supersedes: —
 
 ---
@@ -69,7 +70,9 @@ HighTec distributes a GCC-based TriCore compiler. Two tiers:
 - Qualification dossier available under NDA or commercial agreement
 - Approximate cost: ~€5,000–€8,000/year per seat (varies by agreement)
 - Based on GCC (same compiler family as the free tier); same flags, same debug format
-  (DWARF), same linker script syntax — upgrade path is a version swap, not a migration
+  (DWARF), same linker script syntax — reduced porting friction vs. a different compiler
+  family, but the qualified baseline still requires a controlled setup (see qualification
+  requirements section)
 - Note: HighTec also distributes an LLVM-based qualified compiler (v9.1.2, certified
   July 2025). **This ADR commits to the GCC-based Safety Compiler.** Any future
   migration to the LLVM family requires a new ADR and re-qualification of affected
@@ -87,9 +90,12 @@ HighTec distributes a GCC-based TriCore compiler. Two tiers:
 - Commercial tier pricing requires verification (contact HighTec sales)
 - HighTec is a smaller vendor; long-term support risk vs Altium/TASKING
 
-**Qualification status:** HighTec Safety Compiler has a published TÜV NORD-certified
-qualification report (Compiler Qkit). A separate Library Qkit covers libgcc, libc, and
-startup routines. Verify exact coverage and version before use.
+**Qualification status:** HighTec Safety Compiler has a vendor-supplied Compiler Qkit
+(TÜV NORD-certified) and a separate Library Qkit covering libgcc, libc, and startup
+routines. Both kits must be procured and reviewed against the specific compiler version,
+target derivative (TC377), and MiniAUTOSAR use cases before any safety claim is made.
+Existence of vendor Qkit documentation is confirmed publicly; exact report IDs, revisions,
+and coverage details are confirmed at procurement time.
 
 ### Option B: Tasking VX-TriCore
 
@@ -139,11 +145,15 @@ Rationale:
    This is essential for the open-core thesis. Tasking (Option B) blocks every community
    user behind a license gate.
 
-2. **Smooth upgrade to qualified tier (GCC family only).** Free HighTec GCC and HighTec
-   Safety Compiler (GCC-based) share the same flag syntax, linker script format, and debug
-   format. The upgrade path is a toolchain version swap. This is only true within the GCC
-   family; any future switch to HighTec's LLVM-based compiler is a separate decision
-   requiring its own ADR and qualification review.
+2. **Reduced porting effort to qualified tier (GCC family only).** Free HighTec GCC and
+   HighTec Safety Compiler (GCC-based) share the same flag syntax, linker script format,
+   and debug format. Moving to the qualified tier does not require a compiler migration.
+   However, it is not a drop-in swap: the qualified tier requires establishing a new
+   controlled baseline — exact tool release, exact qualified option set, exact runtime
+   libraries and startup, errata review, and regression evidence against the qualified
+   baseline. The advantage is reduced porting friction, not zero qualification effort.
+   Any future switch to HighTec's LLVM-based compiler is a separate decision requiring
+   its own ADR and qualification review.
 
 3. **CMake integration is straightforward.** GCC flag compatibility, standard DWARF output,
    and well-documented TriCore ABI make the CMake toolchain file maintainable.
@@ -273,6 +283,24 @@ qualification (clause 12). The HighTec safety toolchain spans both:
   be either avoided by code change or mitigated by code review or secondary static
   analysis.
 
+- **User-environment validity (ISO 26262-8:11.4.2 / 11.4.3):** Owning the Qkit and
+  freezing flags is necessary but not sufficient. Before any safety-relevant build, the
+  project must verify that the vendor's predetermined qualification remains valid in the
+  actual MiniAUTOSAR environment. This requires documenting and confirming: host OS and
+  compiler host toolchain, CI runner image, invoked tool components (preprocessor,
+  assembler, linker), target derivative (TC377 specifically), linker script and startup
+  code provenance, runtime library selection, and representative build/use cases covered
+  by the qualification campaign. This verification is a blocking gate before the first
+  safety build; it may not be deferred to Phase 3.
+
+- **Configuration freeze (mandatory items for the qualified baseline):** To prevent
+  conceptual commitment to the GCC family from becoming a practical ambiguity, the
+  following must be frozen and documented in the tool qualification record before any
+  safety build: exact product line name and version/release ID, package identifier and
+  checksum, Qkit revision and Library Qkit revision, supported target derivative list
+  (confirming TC377), and supported host OS list. Until these items are frozen, no
+  safety build claim may reference this ADR as complete qualification coverage.
+
 ### Library qualification — ISO 26262-8:12
 
 - **Library Qualification Kit (Qkit-Lib):** The runtime libraries linked into every binary
@@ -297,7 +325,7 @@ qualification (clause 12). The HighTec safety toolchain spans both:
 **Positive:**
 - Community edition buildable for TriCore without any license cost
 - CMake toolchain file is maintainable (GCC semantics)
-- Qualified upgrade path is a minor change (same compiler family)
+- Reduced porting effort to qualified tier (same GCC family; not zero qualification work)
 - iLLD and Infineon tooling alignment
 
 **Negative:**
@@ -315,5 +343,6 @@ MCAL/toolchain decisions are Codex-tier-gated).
 
 Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2).
 Codex review: 2026-04-21 — FAIL (4 P1, 4 P2 in rev2); rev3 addresses all findings.
-Codex re-review: 2026-04-21 — FAIL (2 P1, 3 P2 new in rev3); rev4 addresses all findings.
-Re-review required after rev4 before marking ACCEPTED.
+Codex re-review (rev3): 2026-04-21 — FAIL (2 P1, 3 P2); rev4 addresses all findings.
+Codex re-review (rev4): 2026-04-21 — FAIL (2 P1, 2 P2); rev5 addresses all findings.
+Re-review required after rev5 before marking ACCEPTED.
