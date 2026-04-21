@@ -2,12 +2,13 @@
 
 Status: PROPOSED
 Date: 2026-04-21
-Revision: 5 (post-Codex re-review 2026-04-21 — addresses 2 more P1s + 2 P2s)
+Revision: 6 (post-Codex re-review 2026-04-21 — addresses 2 more P1s + 2 P2s)
 Author: Daniel Turcu (Thinking in Code)
 Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2)
 Codex review: 2026-04-21 — FAIL (4 P1, 4 P2); all findings addressed in rev3
 Codex re-review (rev3): 2026-04-21 — FAIL (2 P1, 3 P2); all findings addressed in rev4
 Codex re-review (rev4): 2026-04-21 — FAIL (2 P1, 2 P2); all findings addressed in rev5
+Codex re-review (rev5): 2026-04-21 — FAIL (2 P1, 2 P2); all findings addressed in rev6
 Supersedes: —
 
 ---
@@ -66,7 +67,9 @@ HighTec distributes a GCC-based TriCore compiler. Two tiers:
 - Not ISO 26262 tool-qualified
 
 **Commercial/qualified tier (HighTec Safety Compiler, GCC-based):**
-- ISO 26262 qualified for ASIL D (covers ASIL B)
+- Vendor-supplied qualification kit (Qkit) supports ISO 26262 up to ASIL D for the
+  specific tool version, option set, target derivative, and host OS covered by the
+  qualification campaign — covers ASIL B within those constraints
 - Qualification dossier available under NDA or commercial agreement
 - Approximate cost: ~€5,000–€8,000/year per seat (varies by agreement)
 - Based on GCC (same compiler family as the free tier); same flags, same debug format
@@ -103,8 +106,8 @@ TASKING (now Altium-owned) C/C++ compiler for TriCore.
 
 **Commercial only:**
 - No free tier
-- ISO 26262 qualified (tool qualification package available separately or included in
-  commercial license depending on agreement)
+- Vendor-supplied tool qualification package (available separately or included depending
+  on agreement) supports ISO 26262 for specific tool version, option set, and target
 - Approximate cost: ~€8,000–€15,000/year per seat (varies by tier)
 - AUTOSAR Classic BSP vendors (ETAS RTA-CAR, Vector MICROSAR) commonly deliver Tasking-
   specific build support; Tasking is dominant in Tier-1 supplier toolchains
@@ -241,8 +244,24 @@ under ISO 26262. No safety claim — not even a test coverage claim — may refe
 binary produced by the free tier.
 
 This distinction must be enforced in CI: free-tier jobs are labelled `community-build`,
-not `safety-build`. The safety build job is a separate CI configuration gated on
-availability of the commercial license.
+not `safety-build`. The safety build job is a separate CI configuration. It is **not**
+sufficient to gate it solely on commercial license availability. The safety build CI
+job must be blocked until **all** of the following are complete and recorded in the
+tool qualification record:
+
+1. Compiler Qkit procured and reviewed against the specific tool version and TC377 target
+2. Library Qkit procured and reviewed; scope confirmed to cover the linked vendor libraries
+3. Project-owned startup code (`startup_tc377.c`) has its own V&V evidence (independent
+   of the Library Qkit)
+4. Exact qualified option set frozen and confirmed within vendor Qkit use case
+5. Exact product/package/version/checksum frozen and documented
+6. Host OS and CI runner environment validity confirmed per ISO 26262-8:11.4.2/11.4.3
+7. Compiler and library errata reviewed for applicability to MiniAUTOSAR code patterns
+
+Additionally, there must be no reuse of caches, object files, archives, generated
+intermediates, or linked outputs between the `community-build` and `safety-build` tiers.
+Every safety build artifact must be produced from a clean, isolated, and fully documented
+qualified build environment.
 
 ---
 
@@ -303,13 +322,21 @@ qualification (clause 12). The HighTec safety toolchain spans both:
 
 ### Library qualification — ISO 26262-8:12
 
-- **Library Qualification Kit (Qkit-Lib):** The runtime libraries linked into every binary
-  (`libgcc`, `libc`, startup routines, math helpers) are software components, not tools.
-  Their qualification falls under ISO 26262-8:12, not clause 11. HighTec distributes a
-  separate Library Qkit covering these components for TC3xx. Any safety-relevant build must
-  be qualified against **both** the Compiler Qkit (clause 11) and the Library Qkit
-  (clause 12). The library dossier review is a v0.1 gate item; no safety artifact may be
-  produced without it.
+- **Library Qualification Kit (Qkit-Lib):** Vendor-supplied runtime libraries linked into
+  every binary (`libgcc`, `libc`, vendor-supplied startup routines, math helpers) are
+  software components, not tools. Their qualification falls under ISO 26262-8:12, not
+  clause 11. HighTec distributes a separate Library Qkit covering these vendor-supplied
+  components for TC3xx. Any safety-relevant build must be qualified against **both** the
+  Compiler Qkit (clause 11) and the Library Qkit (clause 12). The library dossier review
+  is a v0.1 gate item; no safety artifact may be produced without it.
+
+- **Project-owned startup code (`startup_tc377.c`):** The project's `startup_tc377.c`
+  initializes SDA registers (A0/A1/A8/A9), sets up the vector table, and calls into
+  the C runtime. This code is project-owned, not vendor-supplied. It is **not** covered
+  by the HighTec Library Qkit. It must be treated as normal safety-related software under
+  ISO 26262-6 with its own design, verification, and validation obligations. Any
+  project-owned reset-path code, vector-table initialization, or CRT customization is
+  similarly outside the vendor qualification scope and requires its own V&V evidence.
 
 - **IEC 61508 SIL 2 coverage:** HighTec's Qkit and Library Qkit documentation indicates
   the qualification kits can support IEC 61508 claims. The project shall determine whether
@@ -345,4 +372,5 @@ Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2).
 Codex review: 2026-04-21 — FAIL (4 P1, 4 P2 in rev2); rev3 addresses all findings.
 Codex re-review (rev3): 2026-04-21 — FAIL (2 P1, 3 P2); rev4 addresses all findings.
 Codex re-review (rev4): 2026-04-21 — FAIL (2 P1, 2 P2); rev5 addresses all findings.
-Re-review required after rev5 before marking ACCEPTED.
+Codex re-review (rev5): 2026-04-21 — FAIL (2 P1, 2 P2); rev6 addresses all findings.
+Re-review required after rev6 before marking ACCEPTED.
