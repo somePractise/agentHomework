@@ -265,7 +265,7 @@ void CanIf_RxIndication(
     (void)Hth;
 
     if (Mailbox == NULL_PTR) {
-        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_TRANSMIT_API_ID, CANIF_E_PARAM_POINTER);
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_RXINDICATION_API_ID, CANIF_E_PARAM_POINTER);
         return;
     }
 
