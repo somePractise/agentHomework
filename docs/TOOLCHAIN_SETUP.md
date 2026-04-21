@@ -16,8 +16,9 @@ Registration required (email). Provides:
 - Linux tar.gz — for CI runners (Ubuntu 20.04+, tested)
 - macOS is not supported by HighTec (use a Linux VM or CI runner for cross-compile)
 
-**Version to use:** pin the version recorded in `mcal/TC3xx/.iLLD_version` comments.
+**Version to use:** use v4.9.3.x or newer (v4.9+ required for `-mcpu=tc37xx`).
 HighTec releases are versioned as `vX.Y.Z.W-tricore` (e.g. `v4.9.3.0-tricore`).
+Version pinning will be added to `mcal/TC3xx/` when iLLD integration lands (ADR-001 Phase 2).
 
 ---
 
@@ -64,7 +65,6 @@ tricore-elf-gcc --version
 cmake -B build_tc377 \
       -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-tricore-hightec.cmake \
       -DDISABLE_TARGET_MCAL=OFF \
-      -DiLLD_ROOT=/path/to/iLLD_TC3xx \
       -DCMAKE_BUILD_TYPE=Debug
 
 cmake --build build_tc377 2>&1 | tee build_tc377.log
@@ -93,14 +93,13 @@ board layout, override with:
 
 ## 5. iLLD integration
 
-iLLD TC3xx must be present before `DISABLE_TARGET_MCAL=OFF` builds will link.
-See ADR-001 for the integration strategy. The `-DiLLD_ROOT` CMake variable must
-point to the root of the extracted iLLD package (the directory containing `iLLD/`).
+iLLD TC3xx integration is planned for ADR-001 Phase 2 (iLLD adapter layer).
+CMake does not yet consume an `iLLD_ROOT` variable — do not pass `-DiLLD_ROOT` until
+the iLLD CMake integration is implemented.
 
-iLLD download: https://www.infineon.com/cms/en/product/microcontroller/32-bit-tricore-microcontroller/
-(search for "iLLD TC3xx", registration required)
-
-Read the iLLD license terms before downloading — see ADR-001 licensing verification section.
+When ready, iLLD can be downloaded from the Infineon website (search "iLLD TC3xx",
+registration required). Read the iLLD license terms before downloading — see ADR-001
+licensing verification section.
 
 ---
 
@@ -137,4 +136,4 @@ For safety builds, obtain the HighTec Safety Compiler (commercial tier) and use
 | `unrecognized -mcpu=tc37xx` | Old toolchain version | Upgrade to v4.9+ |
 | ELF is x86, not TriCore | Wrong toolchain file used | Verify `-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-tricore-hightec.cmake` |
 | Linker script not found | tc377.ld missing or wrong path | Check `target/tc377/tc377.ld` exists; override with `-DTRICORE_LINKER_SCRIPT=` |
-| Trap on cold start | Wrong startup code or stack init | Verify startup_tc377.S is linked; check _estack in tc377.ld |
+| Trap on cold start | Wrong startup code or stack init | Verify startup_tc377.S is linked; check `__USTACK0`/`__ISTACK0` in tc377.ld |

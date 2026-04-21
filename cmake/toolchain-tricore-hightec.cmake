@@ -95,9 +95,9 @@ if(NOT DEFINED TRICORE_LINKER_SCRIPT)
 endif()
 
 # Append linker script to EXE linker flags at configure time.
-# Use generator expression so it applies only to executables, not static libs.
+# -Wl,-T, form is required: bare -T<path> fails when the path contains spaces.
 set(CMAKE_EXE_LINKER_FLAGS_INIT
-    "${CMAKE_EXE_LINKER_FLAGS_INIT} -T${TRICORE_LINKER_SCRIPT}")
+    "${CMAKE_EXE_LINKER_FLAGS_INIT} -Wl,-T,${TRICORE_LINKER_SCRIPT}")
 
 # --- Search path configuration ------------------------------------------------
 # Programs (cmake, ninja, etc.) are host tools — never look in sysroot for them.
