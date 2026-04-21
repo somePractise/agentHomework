@@ -192,7 +192,7 @@ if(TARGET app)
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/tasking/cstart_tc2.c
             )
             target_include_directories(app PRIVATE ${CMAKE_SOURCE_DIR}/target/tc377/startup/tasking)
-        elseif(CMAKE_C_COMPILER MATCHES "tricore-gcc(\\.exe)?$")
+        elseif(CMAKE_C_COMPILER MATCHES "tricore-elf-gcc(\\.exe)?$")
             target_sources(app PRIVATE
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/hightec/startup_tc377.S
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/hightec/vectors_tc377.S
