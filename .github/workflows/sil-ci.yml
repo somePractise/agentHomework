@@ -28,7 +28,7 @@ jobs:
 
       - name: Run tests
         run: |
-          ctest --test-dir build_vs --output-on-failure || true
+          ctest --test-dir build_vs --output-on-failure
 
       - name: Upload ctest logs
         uses: actions/upload-artifact@v4
