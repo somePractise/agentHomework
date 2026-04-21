@@ -1,23 +1,3 @@
-#include "CanSM.h"
-
-static CanSM_StateType g_cansm_state = CANSM_UNINIT;
-
-void CanSM_Init(void)
-{
-    /* Minimal init: set state to INIT */
-    g_cansm_state = CANSM_INIT;
-}
-
-CanSM_StateType CanSM_GetState(void)
-{
-    return g_cansm_state;
-}
-
-void CanSM_SetState(CanSM_StateType state)
-{
-    /* Basic setter for testing; real implementation should validate transitions */
-    g_cansm_state = state;
-}
 /**
  * @file CanSM.c
  * @brief CAN State Manager - Implementation
