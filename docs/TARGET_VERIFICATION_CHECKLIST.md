@@ -1,0 +1,352 @@
+# TARGET_VERIFICATION_CHECKLIST.md
+
+Last updated: 2026-04-21
+Status: ACTIVE — pre-conditions for "TC377 hardware bring-up complete"
+Context: HITEX KIT_A2G_TC377_5V_TRB_S TriBoard, MCAL strategy per ADR-001 (iLLD hybrid)
+
+This checklist is the manual gate that substitutes for a self-hosted CI runner until
+one is available. Every step must pass before any hardware-dependent claim is made to
+a design partner. Each step records: the exact command/tool used, the expected output,
+the actual output, the date, and the initials of the person who ran it.
+
+No step may be marked PASS by inference, simulation, or assumption. Pass = ran on
+physical hardware, observed expected output.
+
+---
+
+## Pre-conditions (required before Step 1)
+
+- [ ] iLLD_TC3xx obtained from Infineon (version pinned in `mcal/TC3xx/.iLLD_version`)
+- [ ] iLLD license terms verified and recorded in `docs/THIRD_PARTY_LICENSES.md`
+- [ ] ADR-001 status is ACCEPTED (Codex + Grok both cleared)
+- [ ] ADR-002 (toolchain) status is ACCEPTED
+- [ ] HighTec GCC for TriCore (or Tasking ctc) installed and on PATH, version recorded
+- [ ] HITEX TriBoard powered, USB-to-JTAG (Infineon DAP or Segger J-Link) connected
+- [ ] Debugger/flash tool version recorded (e.g. Segger J-Link V7.x, UDE V5.x)
+- [ ] Oscilloscope or CANalyzer/PCAN with CAN DB available for CAN frame verification
+- [ ] DC bench supply (5V, 500mA minimum) or USB-powered TriBoard, voltage confirmed
+
+---
+
+## Step 1: Cross-compile (no MCAL mocks)
+
+**What it verifies:** The MCAL sources + iLLD adapter compile for TriCore without errors or
+relevant warnings. The resulting ELF is plausible (not a host binary, correct sections present).
+
+**Expected output:**
+- `cmake` configures without error with `DISABLE_TARGET_MCAL=OFF` and the TriCore toolchain file
+- `cmake --build` completes with zero errors, ≤5 warnings (log all warnings)
+- `file app.elf` (or `tricore-elf-objdump -f app.elf`) confirms TriCore ELF, not x86
+
+**Command:**
+```
+cmake -B build_tc377 -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-tricore-hightec.cmake \
+      -DDISABLE_TARGET_MCAL=OFF \
+      -DiLLD_ROOT=<path-to-iLLD> \
+      -DCMAKE_BUILD_TYPE=Debug
+cmake --build build_tc377 2>&1 | tee build_tc377.log
+```
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| Toolchain version | |
+| Result (PASS/FAIL) | |
+| Warning count | |
+| ELF confirmed TriCore | |
+| Log file | build_tc377.log |
+
+---
+
+## Step 2: Flash and cold-start trap check
+
+**What it verifies:** The ELF flashes onto TC377 flash without errors. The core reaches
+`main()` (or the AUTOSAR `EcuM_Init` entry point) without triggering a trap or reset.
+
+**Expected output:**
+- Flash tool reports 0 errors, checksum verified
+- Halt at `main()` breakpoint (or run to `EcuM_StartupTwo`) in debugger
+- No `BRKOUT` trap, no `PSW.IS` exception, no watchdog reset within 500ms
+
+**Command (Segger J-Link example):**
+```
+JLinkExe -device TC377TP -if DAP -speed 1000 \
+  -CommanderScript flash_tc377.jlink
+# flash_tc377.jlink contains: loadfile app.elf, r, go, q
+```
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| Flash tool + version | |
+| Flash result | |
+| Cold-start: reached main | |
+| Any traps observed | |
+| Watchdog reset within 500ms | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Step 3: Mcu_Init — clock verification
+
+**What it verifies:** `Mcu_Init` and `Mcu_InitClock` complete without Det error.
+The SCU PLL is locked at the expected frequency. CAN clock domain is active.
+
+**Expected output:**
+- Det: no DET errors logged during Mcu init sequence
+- SCU_SYSPLLSTAT.LOCK = 1 (PLL locked)
+- SCU_CCUCON0: verify CAN clock divider matches the configured value
+- CPU0 running at target frequency (verify via oscilloscope on dedicated clock output pin,
+  or via SRC_CPU0 cycle counter measurement)
+
+**Procedure:**
+1. Set breakpoint after `Mcu_InitClock()` returns
+2. Read SCU_SYSPLLSTAT via debugger memory window: confirm LOCK=1
+3. Read SCU_CCUCON0: confirm CANCLDIV matches the iLLD clock config
+4. Check Det error buffer: must be empty
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| SCU_SYSPLLSTAT.LOCK | |
+| SCU_CCUCON0.CANCLDIV | |
+| Det errors | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Step 4: Port_Init — CAN pin mux verification
+
+**What it verifies:** `Port_Init` configures CAN0 TX and RX pins and the TJA1044
+transceiver enable (STB) pin correctly. The transceiver is not in standby.
+
+**Expected output:**
+- P20.8 (CAN0 TX, output mode 1 per TC377 pin mux) = output, not input
+- P20.7 (CAN0 RX, input mode) = input
+- Transceiver STB pin = LOW (transceiver active, not standby)
+- No DET errors during Port_Init
+
+**Procedure:**
+1. Set breakpoint after `Port_Init()` returns
+2. Read P20_IOCR8 (P20.8 port control): confirm OUT_PPALT1 mode
+3. Confirm TJA1044 STB pin state (check board schematic for exact pin)
+4. Verify no DET errors
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| P20.8 mode (CAN0 TX) | |
+| P20.7 mode (CAN0 RX) | |
+| TJA1044 STB state | |
+| Det errors | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Step 5: Can_Init — CAN node init verification
+
+**What it verifies:** `Can_Init` initializes MCMCAN CAN0 node 0 via the iLLD adapter.
+CCCR.INIT is cleared (node operational), bit timing registers match the configured values
+for 500kbps nominal + 2Mbps data-phase.
+
+**Expected output:**
+- CCCR (0xF0208218): INIT=0 (node operational), CCE=0 (config locked), FDOE=1, BRSE=1
+- NBTP (0xF020821C): matches computed values for 500kbps at the configured CAN clock
+- DBTP (0xF020820C): matches computed values for 2Mbps data-phase
+- No DET errors during Can_Init
+- `Can_GetControllerState(0)` returns CAN_CS_STARTED (after `Can_SetControllerMode(0, CAN_CS_STARTED)`)
+
+**Procedure:**
+1. Set breakpoint after `Can_SetControllerMode(0, CAN_CS_STARTED)` returns
+2. Read CCCR, NBTP, DBTP via debugger at addresses above
+3. Confirm no DET errors
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| CCCR value | |
+| NBTP value | |
+| DBTP value | |
+| GetControllerState | |
+| Det errors | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Step 6: CAN loopback — 100 frames at 500kbps (Classic CAN)
+
+**What it verifies:** End-to-end Classic CAN frame transmission and reception over the
+physical bus at 500kbps. An external node (CANalyzer, PCAN, or second TriBoard) receives
+the frames and echoes them back. 100 frames sent, 100 received without error.
+
+**Test setup:**
+- TriBoard CAN0 connector to CANalyzer/PCAN via 120Ω terminated CAN cable
+- External node configured: 500kbps, Classic CAN
+- Test application: `App_CanLoopbackTest()` sends 100 frames (CAN ID 0x123, 8 bytes, incrementing payload)
+
+**Expected output:**
+- External tool: 100 frames received, CAN ID 0x123, correct payload, no error frames
+- TriBoard: 100 TxConfirmation callbacks received (verify via counter in App)
+- TriBoard: 100 RxIndication callbacks received (echo from external node)
+- Bus error frame count: 0
+- Bus-off event count: 0
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| External node tool | |
+| Frames sent | 100 |
+| Frames received (external) | |
+| TxConfirmations (TriBoard) | |
+| RxIndications (TriBoard) | |
+| Error frames | |
+| Bus-off events | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Step 7: CAN FD loopback — 100 frames at 2Mbps data-phase
+
+**What it verifies:** CAN FD frames with 64-byte payload at 500kbps nominal / 2Mbps
+data-phase. Same pass criteria as Step 6 plus FD-specific checks.
+
+**Test setup:**
+- Same as Step 6 but external node configured for CAN FD
+- Test application: sends 100 CAN FD frames (CAN ID 0x456, 64 bytes, incrementing payload)
+- External tool: verify BRS (Bit Rate Switch) and EDL (Extended Data Length) flags set
+
+**Expected output:**
+- 100 frames sent and received without error
+- All frames have BRS=1, EDL=1 confirmed by external tool
+- Payload integrity: byte 0 of each frame equals the expected sequence counter
+- No error frames, no bus-off
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| Frames sent | 100 |
+| Frames received (external) | |
+| BRS+EDL confirmed | |
+| Payload integrity check | |
+| Error frames | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Step 8: ADC sample — Adc_StartGroupConversion and result read
+
+**What it verifies:** Adc_Init and a single-shot group conversion complete without Det error.
+The ADC result for at least one channel is within the expected range for the board's reference
+input (e.g. AN0 connected to a known voltage via TriBoard test point).
+
+**Expected output:**
+- `Adc_ReadGroup()` returns E_OK
+- ADC result for AN0 is within ±2% of the expected value for the applied voltage
+- No DET errors during Adc_Init, Adc_StartGroupConversion, Adc_ReadGroup
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| Applied voltage on AN0 | |
+| ADC result (raw) | |
+| Converted value (mV) | |
+| Expected value (mV) | |
+| Error % | |
+| Det errors | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Step 9: DMA copy + checksum verification
+
+**What it verifies:** DMA channel initialization and a software-triggered memory-to-memory
+transfer complete correctly. Source and destination buffer contents match after the transfer.
+
+**Expected output:**
+- 256-byte source buffer copied to destination buffer via DMA, single transaction
+- `memcmp(src, dst, 256)` = 0 after DMA transfer complete callback fires
+- No DET errors during Dma_Init, Dma_SetupChannel, Dma_Trigger
+- CRC32 of destination buffer matches CRC32 of source buffer (verify via software CRC)
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| Transfer size (bytes) | 256 |
+| memcmp result | |
+| CRC32 match | |
+| DMA callback fired | |
+| Det errors | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Step 10: Bus-off recovery and wake/sleep cycle
+
+**What it verifies:** The CAN controller correctly handles a bus-off condition and recovers.
+Then EcuM GoSleep → wakeup via CAN physical layer wakeup completes without fault.
+
+**Sub-test 10a — Bus-off recovery:**
+- Inject bus errors using CANalyzer (dominant bit injection) to force bus-off
+- Verify: CanIf_ControllerBusOff callback fires, CanSM state machine transitions to
+  CAN_SM_BUS_OFF, recovery timer expires, CAN controller restarts
+- Expected: within the configured BusOff recovery time (default 200ms), the controller
+  returns to CAN_SM_ONLINE and resumes normal transmission
+
+**Sub-test 10b — Sleep + wakeup:**
+- Trigger EcuM GoSleep sequence: CAN transceiver enters standby (TJA1044 STB = HIGH)
+- Apply physical layer wakeup (dominant pulse on CAN bus from external node)
+- Verify: CAN wakeup interrupt fires, EcuM transitions to WAKEUP, CanSM restarts
+
+| Field | Value |
+|---|---|
+| Date | |
+| Operator | |
+| 10a: Bus-off detected | |
+| 10a: CanIf_ControllerBusOff called | |
+| 10a: Recovery time (ms) | |
+| 10a: Resumed CAN_SM_ONLINE | |
+| 10b: Transceiver standby entered | |
+| 10b: Wakeup pulse applied | |
+| 10b: EcuM wakeup reached | |
+| Det errors (both sub-tests) | |
+| Result (PASS/FAIL) | |
+
+---
+
+## Future step (deferred — when SecOC lands)
+
+**Step 11: SecOC replay-adversary test**
+
+When SecOC is implemented (currently a 9-line stub), add:
+- Transmit 10 authenticated CAN FD frames (SecOC PDU with Freshness Value + MAC)
+- Record the frames with CANalyzer
+- Replay the recorded frames on a separate session
+- Verify: replayed frames are rejected by SecOC_RxIndication (verification failure = PASS)
+- Verify: legitimate new frames with correct FV+MAC are accepted
+
+This step gates any SecOC-dependent design partner demo.
+
+---
+
+## Completion criteria
+
+All 10 steps must show PASS with physical evidence (date, operator, values recorded)
+before any of the following claims can be made to a design partner or customer:
+
+1. "MiniAUTOSAR runs on TC377 hardware"
+2. "CAN FD is demonstrated on the target"
+3. "The MCAL is hardware-verified"
+
+A partially passing checklist (e.g. steps 1–5 only) may be presented with explicit
+scope: "cross-compile and basic init verified, CAN FD and ADC/DMA pending."
+
+Last updated: 2026-04-21
