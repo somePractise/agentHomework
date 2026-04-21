@@ -2,8 +2,10 @@
 
 Status: PROPOSED
 Date: 2026-04-21
+Revision: 2 (post-Grok review 2026-04-21 — addresses P2 findings)
 Author: Daniel Turcu (Thinking in Code)
-Review required: Codex + Grok (tier-gated: MCAL/toolchain ADR)
+Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2)
+Codex review: PENDING — required before ACCEPTED
 Supersedes: —
 
 ---
@@ -174,6 +176,19 @@ add Tasking support as Option C (dual toolchain) at that time. Do not pre-empt.
 3. Add a `cmake/toolchain-tricore-hightec-safety.cmake` stub for the qualified tier.
    Identical to the free-tier file except the compiler path and any safety-specific flags.
 
+### Phase 1.5: Free-tier smoke test on HITEX TriBoard (blocking before Phase 2)
+
+Before committing the toolchain file, verify the free HighTec tier produces a working
+binary on physical hardware — not just a successful compile. Minimum bar:
+
+1. Compile a minimal `main()` that calls `Mcu_Init` + `Port_Init` (or an iLLD
+   `IfxScuCcu_init` + `IfxPort_setPinMode` blinky equivalent) using the free tier.
+2. Flash to TC377 TriBoard (see TARGET_VERIFICATION_CHECKLIST.md Steps 1–2).
+3. Verify the device reaches `main()` without trap/reset at the configured clock.
+
+This confirms the toolchain file, linker script, startup code, and `-mcpu` flag are
+correct for TC377 before any MCAL work builds on top of them.
+
 ### Phase 2: First target build (during ADR-001 Phase 2)
 
 Cross-compile succeeds when TARGET_VERIFICATION_CHECKLIST.md Step 1 passes.
@@ -185,6 +200,24 @@ Cross-compile succeeds when TARGET_VERIFICATION_CHECKLIST.md Step 1 passes.
 3. Add HighTec compiler to `docs/THIRD_PARTY_LICENSES.md`.
 4. Document tool qualification strategy in `process/tool_qualification/TOOLCHAIN_TQ.md`.
 5. If assessor requires Tasking: initiate dual-toolchain plan at that point.
+
+---
+
+## Safety implications of free vs. qualified tier
+
+**Free HighTec tier:** for community and functional use only. Builds produced with the
+free tier carry **no ISO 26262 credit**. They may not be used as safety evidence, as
+input to a qualification dossier, or as release artifacts for any safety-relevant
+delivery. Their purpose is community accessibility and developer onboarding.
+
+**HighTec Safety Compiler (commercial):** the qualified tier is required for any build
+artifact that is part of a safety argument, qualification dossier, or customer delivery
+under ISO 26262. No safety claim — not even a test coverage claim — may reference a
+binary produced by the free tier.
+
+This distinction must be enforced in CI: free-tier jobs are labelled `community-build`,
+not `safety-build`. The safety build job is a separate CI configuration gated on
+availability of the commercial license.
 
 ---
 
