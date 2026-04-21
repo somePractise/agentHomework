@@ -1,30 +1,3 @@
-/* CanNm.c
- * Skeleton implementation for Can Network Management (CanNm)
- */
-#include "CanNm.h"
-
-/* Simple internal state */
-static CanNm_ModeType CanNm_CurrentMode = CANNM_MODE_UNINIT;
-
-void CanNm_Init(void)
-{
-    /* Minimal init: set mode to INIT */
-    CanNm_CurrentMode = CANNM_MODE_INIT;
-}
-
-void CanNm_DeInit(void)
-{
-    /* Minimal de-init: set mode to UNINIT */
-    CanNm_CurrentMode = CANNM_MODE_UNINIT;
-}
-
-void CanNm_SetMode(CanNm_ModeType mode)
-{
-    /* Accept only known modes in this skeleton */
-    if (mode == CANNM_MODE_INIT || mode == CANNM_MODE_UNINIT) {
-        CanNm_CurrentMode = mode;
-    }
-}
 #include "CanNm.h"
 #include "CanNm_Cfg.h"
 #include "CanIf.h"
