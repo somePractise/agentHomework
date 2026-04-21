@@ -120,7 +120,7 @@ The SCU PLL is locked at the expected frequency. CAN clock domain is active.
 
 ## Step 4: Port_Init — CAN pin mux verification
 
-**What it verifies:** `Port_Init` configures CAN0 TX and RX pins and the TJA1044
+**What it verifies:** `Port_Init` configures CAN0 TX and RX pins and the TLE9251
 transceiver enable (STB) pin correctly. The transceiver is not in standby.
 
 **Expected output:**
@@ -132,7 +132,7 @@ transceiver enable (STB) pin correctly. The transceiver is not in standby.
 **Procedure:**
 1. Set breakpoint after `Port_Init()` returns
 2. Read P20_IOCR8 (P20.8 port control): confirm OUT_PPALT1 mode
-3. Confirm TJA1044 STB pin state (check board schematic for exact pin)
+3. Confirm TLE9251 STB pin state (check board schematic for exact pin)
 4. Verify no DET errors
 
 | Field | Value |
@@ -141,7 +141,7 @@ transceiver enable (STB) pin correctly. The transceiver is not in standby.
 | Operator | |
 | P20.8 mode (CAN0 TX) | |
 | P20.7 mode (CAN0 RX) | |
-| TJA1044 STB state | |
+| TLE9251 STB state | |
 | Det errors | |
 | Result (PASS/FAIL) | |
 
@@ -302,7 +302,7 @@ Then EcuM GoSleep → wakeup via CAN physical layer wakeup completes without fau
   returns to CAN_SM_ONLINE and resumes normal transmission
 
 **Sub-test 10b — Sleep + wakeup:**
-- Trigger EcuM GoSleep sequence: CAN transceiver enters standby (TJA1044 STB = HIGH)
+- Trigger EcuM GoSleep sequence: CAN transceiver enters standby (TLE9251 STB = HIGH)
 - Apply physical layer wakeup (dominant pulse on CAN bus from external node)
 - Verify: CAN wakeup interrupt fires, EcuM transitions to WAKEUP, CanSM restarts
 

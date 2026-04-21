@@ -9,4 +9,8 @@ add_library(mcal_host_mock STATIC
     Mcu_mock.c
 )
 
-target_include_directories(mcal_host_mock PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(mcal_host_mock PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/mcal/include   # Can_Arch.h, Mcu_Arch.h, Port_Arch.h seam headers
+    ${CMAKE_SOURCE_DIR}/include        # Std_Types.h
+)
