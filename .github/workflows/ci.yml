@@ -31,6 +31,22 @@ jobs:
           cd build
           cmake --build . -- -j$(nproc)
 
+      - name: Symbol dedup gate (no duplicate _Init in any TU)
+        run: |
+          FAIL=0
+          while IFS= read -r f; do
+            COUNT=$(grep -cE "^(void|Std_ReturnType)[[:space:]]+[A-Z][A-Za-z]+_Init[[:space:]]*(const[[:space:]]|void)" "$f" 2>/dev/null || true)
+            if [ "${COUNT:-0}" -gt 1 ]; then
+              echo "DUPLICATE INIT: $f has $COUNT _Init definitions" >&2
+              FAIL=1
+            fi
+          done < <(find src mcal -name "*.c")
+          if [ "$FAIL" -ne 0 ]; then
+            echo "Symbol dedup gate FAILED — fix duplicate _Init definitions before merging." >&2
+            exit 1
+          fi
+          echo "Symbol dedup gate PASSED."
+
       - name: Run tests (Gate 4 evidence)
         run: |
           python3 tools/run_ctest_evidence.py --build-dir build --out-dir evidence/04_Implementation_Verification/ctest
