@@ -1,14 +1,15 @@
 # ADR-002: TriCore Toolchain — HighTec GCC vs Tasking VX-TriCore
 
-Status: PROPOSED
+Status: ACCEPTED
 Date: 2026-04-21
-Revision: 6 (post-Codex re-review 2026-04-21 — addresses 2 more P1s + 2 P2s)
+Revision: 7 (final — Codex PASS on rev6; P2 clean-ups only)
 Author: Daniel Turcu (Thinking in Code)
 Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2)
 Codex review: 2026-04-21 — FAIL (4 P1, 4 P2); all findings addressed in rev3
 Codex re-review (rev3): 2026-04-21 — FAIL (2 P1, 3 P2); all findings addressed in rev4
 Codex re-review (rev4): 2026-04-21 — FAIL (2 P1, 2 P2); all findings addressed in rev5
 Codex re-review (rev5): 2026-04-21 — FAIL (2 P1, 2 P2); all findings addressed in rev6
+Codex re-review (rev6): 2026-04-21 — PASS (0 P1, 3 P2 addressed in rev7)
 Supersedes: —
 
 ---
@@ -107,7 +108,8 @@ TASKING (now Altium-owned) C/C++ compiler for TriCore.
 **Commercial only:**
 - No free tier
 - Vendor-supplied tool qualification package (available separately or included depending
-  on agreement) supports ISO 26262 for specific tool version, option set, and target
+  on agreement) supports ISO 26262 for specific tool version, option set, target
+  derivative, and host OS/environment — same constraints as any qualified tool
 - Approximate cost: ~€8,000–€15,000/year per seat (varies by tier)
 - AUTOSAR Classic BSP vendors (ETAS RTA-CAR, Vector MICROSAR) commonly deliver Tasking-
   specific build support; Tasking is dominant in Tier-1 supplier toolchains
@@ -330,12 +332,14 @@ qualification (clause 12). The HighTec safety toolchain spans both:
   Compiler Qkit (clause 11) and the Library Qkit (clause 12). The library dossier review
   is a v0.1 gate item; no safety artifact may be produced without it.
 
-- **Project-owned startup code (`startup_tc377.c`):** The project's `startup_tc377.c`
-  initializes SDA registers (A0/A1/A8/A9), sets up the vector table, and calls into
-  the C runtime. This code is project-owned, not vendor-supplied. It is **not** covered
-  by the HighTec Library Qkit. It must be treated as normal safety-related software under
-  ISO 26262-6 with its own design, verification, and validation obligations. Any
-  project-owned reset-path code, vector-table initialization, or CRT customization is
+- **Project-owned startup code (`startup_tc377.c`) and linker script (`tc377.ld`):**
+  The project's `startup_tc377.c` initializes SDA registers (A0/A1/A8/A9), sets up
+  the vector table, and calls into the C runtime. The project's `target/tc377/tc377.ld`
+  defines the TC377 memory layout, section placement, and symbol contract. Both are
+  project-owned, not vendor-supplied. Neither is covered by the HighTec Library Qkit.
+  Both must be treated as normal safety-related software under ISO 26262-6 with their
+  own design, verification, and validation obligations. Any project-owned reset-path
+  code, vector-table initialization, CRT customization, or memory layout definition is
   similarly outside the vendor qualification scope and requires its own V&V evidence.
 
 - **IEC 61508 SIL 2 coverage:** HighTec's Qkit and Library Qkit documentation indicates
@@ -365,12 +369,15 @@ qualification (clause 12). The HighTec safety toolchain spans both:
 
 ## Review gate
 
-This ADR requires Codex + Grok review before toolchain setup begins (per dual-review rule:
-MCAL/toolchain decisions are Codex-tier-gated).
+This ADR requires Codex + Grok review before merge into the governed baseline (per
+dual-review rule: MCAL/toolchain decisions are Codex-tier-gated). Phase 1 work
+(cmake/toolchain-tricore-hightec.cmake) was developed in parallel and merged ahead
+of ADR acceptance; the ADR review covered and confirmed that work retroactively.
 
 Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2).
 Codex review: 2026-04-21 — FAIL (4 P1, 4 P2 in rev2); rev3 addresses all findings.
 Codex re-review (rev3): 2026-04-21 — FAIL (2 P1, 3 P2); rev4 addresses all findings.
 Codex re-review (rev4): 2026-04-21 — FAIL (2 P1, 2 P2); rev5 addresses all findings.
 Codex re-review (rev5): 2026-04-21 — FAIL (2 P1, 2 P2); rev6 addresses all findings.
-Re-review required after rev6 before marking ACCEPTED.
+Codex re-review (rev6): 2026-04-21 — PASS (0 P1, 3 P2 addressed in rev7).
+ADR-002 marked ACCEPTED in rev7.
