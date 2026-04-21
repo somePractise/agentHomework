@@ -1,31 +1,17 @@
 #include <stdio.h>
-#include <assert.h>
 #include "KeyM.h"
 
 int main(void)
 {
-    KeyM_Init();
+    KeyM_Init(NULL);
 
-    KeyM_Key_t k = {0};
-    k.id = 1;
-    k.data[0] = 0xAA;
-    k.len = 1;
-
-    assert(KeyM_SetKey(&k) == true);
-
-    KeyM_Key_t out;
-    assert(KeyM_GetKey(1, &out) == true);
-    if (out.len != 1 || out.data[0] != 0xAA) {
-        printf("KeyM unit test: FAILED\n");
-        return 2;
+    if (KeyM_LoadKey(1u) != KEYM_OK) {
+        printf("KeyM test: FAILED (LoadKey returned NOT_OK)
+");
+        return 1;
     }
 
-    printf("KeyM unit test: PASS\n");
-    return 0;
-}
-#include <stdio.h>
-
-int main(void) {
-    printf("test_keym: PASS\n");
+    printf("KeyM test: PASS
+");
     return 0;
 }

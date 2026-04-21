@@ -39,9 +39,3 @@ int main(void)
         return 1;
     }
 }
-#include <stdio.h>
-
-int main(void) {
-    printf("test_dio: PASS\n");
-    return 0;
-}
