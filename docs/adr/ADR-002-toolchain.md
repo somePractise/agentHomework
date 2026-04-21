@@ -2,10 +2,11 @@
 
 Status: PROPOSED
 Date: 2026-04-21
-Revision: 3 (post-Codex review 2026-04-21 — addresses P1/P2 findings)
+Revision: 4 (post-Codex re-review 2026-04-21 — addresses 2 new P1s + 3 P2s)
 Author: Daniel Turcu (Thinking in Code)
 Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2)
 Codex review: 2026-04-21 — FAIL (4 P1, 4 P2); all findings addressed in rev3
+Codex re-review: 2026-04-21 — FAIL (2 P1, 3 P2 new); all findings addressed in rev4
 Supersedes: —
 
 ---
@@ -63,12 +64,16 @@ HighTec distributes a GCC-based TriCore compiler. Two tiers:
 - No license cost for non-safety use
 - Not ISO 26262 tool-qualified
 
-**Commercial/qualified tier (HighTec Safety Compiler):**
+**Commercial/qualified tier (HighTec Safety Compiler, GCC-based):**
 - ISO 26262 qualified for ASIL D (covers ASIL B)
 - Qualification dossier available under NDA or commercial agreement
 - Approximate cost: ~€5,000–€8,000/year per seat (varies by agreement)
-- Based on GCC; same flags, same debug format (DWARF), same linker script syntax
-  as the free tier — upgrade path is smooth
+- Based on GCC (same compiler family as the free tier); same flags, same debug format
+  (DWARF), same linker script syntax — upgrade path is a version swap, not a migration
+- Note: HighTec also distributes an LLVM-based qualified compiler (v9.1.2, certified
+  July 2025). **This ADR commits to the GCC-based Safety Compiler.** Any future
+  migration to the LLVM family requires a new ADR and re-qualification of affected
+  build artifacts.
 
 **Pros:**
 - Free community tier enables open-core community builds without a license
@@ -134,9 +139,11 @@ Rationale:
    This is essential for the open-core thesis. Tasking (Option B) blocks every community
    user behind a license gate.
 
-2. **Smooth upgrade to qualified tier.** Free HighTec GCC and HighTec Safety Compiler
-   share the same flag syntax, linker script format, and debug format. The upgrade path
-   from community build to qualified build is a toolchain version swap, not a migration.
+2. **Smooth upgrade to qualified tier (GCC family only).** Free HighTec GCC and HighTec
+   Safety Compiler (GCC-based) share the same flag syntax, linker script format, and debug
+   format. The upgrade path is a toolchain version swap. This is only true within the GCC
+   family; any future switch to HighTec's LLVM-based compiler is a separate decision
+   requiring its own ADR and qualification review.
 
 3. **CMake integration is straightforward.** GCC flag compatibility, standard DWARF output,
    and well-documented TriCore ABI make the CMake toolchain file maintainable.
@@ -231,33 +238,57 @@ availability of the commercial license.
 
 ## Toolchain qualification requirements (ASIL B)
 
-Per ISO 26262-8:11, the HighTec Safety Compiler requires:
+ISO 26262-8 distinguishes software tool qualification (clause 11) from software component
+qualification (clause 12). The HighTec safety toolchain spans both:
+
+### Compiler qualification — ISO 26262-8:11
 
 - **Tool Confidence Level (TCL):** TCL is a project-specific outcome of TI (Tool Impact)
   and TD (Tool Detection) analysis per ISO 26262-8:11.4.5. "TCL 2 minimum" is not a rule.
-  For a compiler in the safety path with no independent checker output (TI=2, TD=0 at
-  v0.1 scope), the expected result is **TCL 3**. HighTec Qkit documentation for TC3xx
-  reports TCL 3 results for the Safety Compiler. The project shall conduct its own TI/TD
-  analysis before producing any safety-relevant artifact, document the result in the tool
-  qualification record, and not assume a lower classification without documented evidence.
+  Using ISO 26262-8 Table 3 notation: for a compiler in the safety path with no independent
+  checker output, TI = TI2 (compiler can introduce errors not detected by subsequent
+  verification) and TD = TD3 (no diverse calculation or independent tool available). The
+  result is **TCL 3**. HighTec Qkit documentation for TC3xx reports TCL 3 results for the
+  Safety Compiler. The project shall conduct its own TI/TD analysis before producing any
+  safety-relevant artifact, document the result in the tool qualification record, and not
+  assume a lower classification without documented evidence.
 
 - **Compiler Qualification Kit (Qkit):** HighTec distributes a Compiler Qkit — a TÜV
   NORD-certified validation report, tool release notes, and known-error list covering the
-  Safety Compiler for TC3xx. This is the primary qualification artifact for the compiler.
+  GCC-based Safety Compiler for TC3xx. This is the primary qualification artifact for the
+  compiler under ISO 26262-8:11.
 
-- **Library Qualification Kit (Qkit-Lib):** HighTec distributes a separate Library Qkit
-  covering `libgcc`, `libc`, startup routines, and math helpers linked into every binary.
-  Any safety-relevant build must be qualified against **both** the Compiler Qkit and the
-  Library Qkit. The library dossier review is a v0.1 gate item; no safety artifact may be
+- **Qualified option set:** The HighTec Qkit is valid only for the exact compiler/linker
+  option set reviewed in the vendor's qualification campaign. Before any safety build,
+  the project must freeze and document the exact compiler flags, linker flags, startup
+  and runtime library selection, and linker script provenance, and verify that every
+  flag and selection is within the vendor's qualified use case. Any option outside the
+  qualified set requires an additional qualification measure.
+
+- **Version freeze:** the exact compiler version must be frozen and documented in the
+  tool qualification record before any safety-relevant build artifact is produced.
+
+- **Known-error list:** HighTec publishes errata per compiler version. All errata must
+  be reviewed against the code patterns used in MiniAUTOSAR. Any applicable erratum must
+  be either avoided by code change or mitigated by code review or secondary static
+  analysis.
+
+### Library qualification — ISO 26262-8:12
+
+- **Library Qualification Kit (Qkit-Lib):** The runtime libraries linked into every binary
+  (`libgcc`, `libc`, startup routines, math helpers) are software components, not tools.
+  Their qualification falls under ISO 26262-8:12, not clause 11. HighTec distributes a
+  separate Library Qkit covering these components for TC3xx. Any safety-relevant build must
+  be qualified against **both** the Compiler Qkit (clause 11) and the Library Qkit
+  (clause 12). The library dossier review is a v0.1 gate item; no safety artifact may be
   produced without it.
 
-- **Version freeze:** the exact compiler and library version must be frozen and documented
-  in the tool qualification record before any safety-relevant build artifact is produced.
-
-- **Known-error list:** HighTec publishes errata per compiler and library version. All
-  errata must be reviewed against the code patterns used in MiniAUTOSAR. Any applicable
-  erratum must be either avoided by code change or mitigated by code review or secondary
-  static analysis.
+- **IEC 61508 SIL 2 coverage:** HighTec's Qkit and Library Qkit documentation indicates
+  the qualification kits can support IEC 61508 claims. The project shall determine whether
+  the chosen compiler and library evidence set is sufficient for the SIL 2 argument, or
+  whether additional qualification measures are required for the IEC 61508 path. This
+  determination must be documented before any SIL 2 claim is made on a binary produced
+  by this toolchain.
 
 ---
 
@@ -284,4 +315,5 @@ MCAL/toolchain decisions are Codex-tier-gated).
 
 Grok review: 2026-04-21 — PASS (0 P1, 2 P2 addressed in rev2).
 Codex review: 2026-04-21 — FAIL (4 P1, 4 P2 in rev2); rev3 addresses all findings.
-Re-review required after rev3 before marking ACCEPTED.
+Codex re-review: 2026-04-21 — FAIL (2 P1, 3 P2 new in rev3); rev4 addresses all findings.
+Re-review required after rev4 before marking ACCEPTED.
