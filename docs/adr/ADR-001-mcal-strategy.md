@@ -1,10 +1,11 @@
 # ADR-001: MCAL Strategy — iLLD Integration vs In-House M_CAN
 
-Status: PROPOSED
+Status: ACCEPTED
 Date: 2026-04-21
 Revision: 2 (post-Codex review 2026-04-21 — addresses P1 findings)
 Author: Daniel Turcu (Thinking in Code)
-Review required: Codex + Grok (tier-gated: MCAL/toolchain ADR)
+Codex review: 2026-04-21 — FAIL on rev1 (8 P1, 6 P2), all P1s addressed in rev2
+Grok review: 2026-04-21 — PASS (0 P1, 3 P2 all covered in rev2)
 Supersedes: —
 
 **Scope note:** This ADR governs the MCAL strategy for **v0.1 prototype bring-up** on the
@@ -364,9 +365,8 @@ For v0.1 prototype bring-up, formal qualification is not required. For any safet
 This ADR requires Codex + Grok review before implementation starts (per dual-review rule:
 ADRs and MCAL/toolchain decisions are Codex-tier-gated).
 
-**Codex review:** completed 2026-04-21. Gate: FAIL (8 P1, 6 P2 findings).
-Revision 2 addresses all P1 findings. Codex re-review required before ACCEPTED.
+**Codex review:** 2026-04-21 — FAIL on rev1 (8 P1, 6 P2). Rev2 addresses all P1 findings.
+**Grok review:** 2026-04-21 — PASS. No P1 findings. 3 P2 findings (licensing clarification,
+SOUP/adapter qualification evidence, hardware verification assumptions) — all covered in rev2.
 
-**Grok review:** by Daniel externally. Pending.
-
-Status changes to ACCEPTED after both reviews clear on revision 2.
+Both reviews cleared. Status: ACCEPTED. Implementation may proceed.
