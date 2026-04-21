@@ -1,70 +1,96 @@
-# Product Scope (Certification Baseline)
+# PRODUCT_SCOPE.md
 
-Date: 2026-02-07
+Last updated: 2026-04-21
+Status: ACTIVE — reflects reality after 2026-04-19 audit and cleanup sprint.
 
-Purpose
-This document defines the **certification baseline scope** for this product. It is the single source of truth for:
-- which modules are *in-scope* for TÜV submission;
-- which variants are supported (target TriCore vs host/SIL);
-- which work products must be complete (SRS/SWAD/SWDD/SWUT + evidence).
+---
 
-Declared baselines
-- AUTOSAR Classic Platform: R24-11 (repo target)
-- Process work-products: Automotive SPICE (see `docs/aspice/`)
-- Safety standard: TBD by program (if ISO 26262 applies, record ASIL and safety goals here)
+## Purpose
 
-Variants
-- Target: Infineon TriCore TC377
-- Host/SIL: Linux/Windows build using host mocks where required
+Single source of truth for which modules are in scope, what their current state is,
+and what is required before a module can be submitted to a TUV assessor.
 
-Scope table
+## Declared baseline
 
-Legend
-- In Scope: YES means the module must be complete and evidenced for TÜV submission.
-- Variant: TARGET, HOST, or BOTH.
+- AUTOSAR Classic Platform: R24-11
+- Target silicon: Infineon TC377 (HITEX KIT_A2G_TC377_5V_TRB_S TriBoard)
+- Safety standard: ISO 26262 ASIL B SEooC + IEC 61508 SIL 2 (dual qualification)
+- Process: Automotive SPICE 4.0
 
-| Module | In Scope | Variant | Owner (agent) | Primary code location | Notes |
+## Status legend
+
+| Status | Meaning |
+|---|---|
+| YES | Real implementation. SWS coverage C+ or better. Qualifiable with work product authoring. |
+| STUB | Compilable skeleton with no or minimal logic. Cannot be submitted to assessor as-is. |
+| PENDING | Not yet started. Will be built in v0.1. |
+| BROKEN | Wrong silicon / wrong IP / non-AUTOSAR — rewrite required before any integration. |
+| BACKLOG | Out of scope for v0.1, queued for v0.2+ |
+
+---
+
+## Module scope table
+
+| Module | In Scope | Variant | Status | Code location | Notes |
 |---|---|---|---|---|---|
-| Adc | YES | BOTH | Agent-ReqLead | src/Adc, mcal/TC3xx/Adc | Host uses mocks for unit tests. |
-| App | YES | TARGET | Agent-ArchLead | src/App | Demo app behavior must match SYS requirements. |
-| Board | YES | TARGET | Agent-DesignLead | src/Board, target/ | Board bring-up evidence required. |
-| BswM | YES | BOTH | Agent-ReqLead | src/BswM | Mode arbitration requirements must be defined. |
-| Can | YES | BOTH | Agent-DesignLead | src/Can, mcal/TC3xx/Can | MCAL + BSW wrapper responsibilities clarified in SWDD. |
-| CanIf | YES | BOTH | Agent-ReqLead | src/CanIf | Interfaces to Can, PduR, Det, CanTrcv. |
-| CanNm | YES | BOTH | Agent-ReqLead | src/CanNm | State machine completeness required for scope claim. |
-| CanSM | YES | BOTH | Agent-ReqLead | src/CanSM | Bus-off + timers + ComM/Nm integration. |
-| CanTp | YES | BOTH | Agent-ReqLead | src/CanTp | ISO-TP behavior fully specified and verified for chosen options. |
-| CanTrcv | YES | BOTH | Agent-ReqLead | src/CanTrcv | Wakeup validation and mode control required. |
-| Com | YES | BOTH | Agent-ReqLead | src/Com | Signal packing/unpacking + timing requirements. |
-| ComM | YES | BOTH | Agent-ReqLead | src/ComM | User/channel arbitration per chosen profile. |
-| CryIf | YES | HOST | Agent-SafetyCompliance | src/CryIf | If included, must not remain stub-only. If excluded, change In Scope=NO. |
-| Crypto | YES | HOST | Agent-SafetyCompliance | src/Crypto | Same rule as above. |
-| Csm | YES | HOST | Agent-SafetyCompliance | src/Csm | Same rule as above. |
-| Dem | YES | BOTH | Agent-ReqLead | src/Dem | DTC/event memory scope must be explicit. |
-| Det | YES | BOTH | Agent-ReqLead | src/Det | Error reporting policy and hooks. |
-| Dio | YES | BOTH | Agent-ReqLead | src/Dio, mcal/TC3xx/Dio | Channel/port/group scope defined. |
-| Dma | YES | BOTH | Agent-ReqLead | src/Dma, mcal/TC3xx/Dma | DMA channel behavior and fallbacks. |
-| EcuM | YES | BOTH | Agent-ArchLead | src/EcuM | Startup/shutdown/wakeup sequences. |
-| KeyM | YES | HOST | Agent-SafetyCompliance | src/KeyM | If included, must be complete; otherwise exclude. |
-| Mcu | YES | BOTH | Agent-ReqLead | src/Mcu, mcal/TC3xx/Mcu | Clock/mode/reset and safety constraints. |
-| Nm | YES | BOTH | Agent-ReqLead | src/Nm | Nm↔CanNm coordination defined for profile. |
-| Os | YES | BOTH | Agent-ArchLead | src/Os, src/SchM | Scheduling model, ISR model, protection scope. |
-| PduR | YES | BOTH | Agent-ArchLead | src/PduR | Routing groups and TP/IF behavior specified. |
-| Port | YES | BOTH | Agent-ReqLead | src/Port, mcal/TC3xx/Port | Pin init + runtime set scope. |
-| Pwm | YES | BOTH | Agent-ReqLead | src/Pwm, mcal/TC3xx/Pwm | Channel behavior, notifications. |
-| Rte | YES | BOTH | Agent-ArchLead | src/Rte | RTE generation/handwritten policy defined. |
-| SchM | YES | BOTH | Agent-DesignLead | src/SchM | Exclusive area strategy defined for HOST/TARGET. |
-| SecOC | YES | HOST | Agent-SafetyCompliance | src/SecOC | If included, must be complete; otherwise exclude. |
-| StbM | YES | HOST | Agent-SafetyCompliance | src/StbM | Time base + sync scope. |
-| Std_Types | YES | BOTH | Agent-CM_QA | src/Std_Types | Types + compiler abstraction policy. |
-| WdgIf | YES | BOTH | Agent-ReqLead | src/WdgIf | Hardware vs stub scope must be explicit. |
-| WdgM | YES | BOTH | Agent-ReqLead | src/WdgM | Supervision graphs and reactions in scope. |
-| Xcp | YES | HOST | Agent-ReqLead | src/Xcp | If included, must not remain stub-only. |
+| Det | YES | BOTH | YES | src/Det | 96 lines, SWS-shaped. Missing Det_Start, Det_ReportRuntimeError, Det_ReportTransientFault. |
+| EcuM | YES | BOTH | YES | src/EcuM | 418 lines, real state machine. Missing SelectShutdownTarget/Cause, GetPendingWakeupEvents. |
+| BswM | YES | BOTH | YES | src/BswM | 212 lines, rule engine with action lists. Missing deferred-action queue. |
+| Com | YES | BOTH | YES | src/Com | 442 lines. Missing bit-level packing, endianness, invalidation signals, filters. |
+| PduR | YES | BOTH | YES | src/PduR | ~750 lines, real routing. Missing multicast, gateway routing. |
+| CanIf | YES | BOTH | YES | src/CanIf | 441 lines. Non-standard callback registration pattern (fix in MCAL rewrite). |
+| CanSM | YES | BOTH | YES | src/CanSM | 379 lines, full SM + bus-off recovery. Duplicate Init removed 2026-04-21. |
+| CanNm | YES | BOTH | YES | src/CanNm | 255 lines, NM state machine with timers. Duplicate Init removed 2026-04-21. |
+| CanTp | YES | BOTH | YES | src/CanTp | 489 lines, segmentation + timers. Missing CancelTransmit/Receive/ChangeParameter. |
+| Nm | YES | BOTH | YES | src/Nm | 103 lines, coordination layer. |
+| ComM | YES | BOTH | YES | src/ComM | 126 lines. Missing user arbitration, Pnc. |
+| WdgM | YES | BOTH | YES | src/WdgM | 245 lines, alive supervision. Missing deadline supervision and checkpoint graphs. |
+| WdgIf | YES | BOTH | STUB | src/WdgIf | Partial — interface layer only, no hardware watchdog driver. |
+| Dem | YES | BOTH | STUB | src/Dem | 37 lines, event array only. No DTC memory, no NvM, no operation cycles. |
+| SchM | YES | BOTH | STUB | src/SchM | Exclusive area stubs only. No real scheduler hook integration. |
+| Os | YES | BOTH | STUB | src/Os | 1076 lines but cooperative (no context switch, no MPU). Plan requires SC3 minimum. |
+| Rte | YES | BOTH | STUB | src/Rte | 4-signal hand-coded glue. Not an AUTOSAR RTE. Full generator required (v0.1 scope). |
+| Adc | YES | BOTH | STUB | src/Adc, mcal/TC3xx/Adc | BSW layer stub. MCAL register correctness vs TC377 not yet verified. |
+| Dio | YES | BOTH | STUB | src/Dio, mcal/TC3xx/Dio | BSW stub deduped 2026-04-21. MCAL correctness not yet verified. |
+| Dma | YES | BOTH | STUB | src/Dma, mcal/TC3xx/Dma | Stub. MCAL register correctness not yet verified. |
+| Mcu | YES | BOTH | STUB | src/Mcu, mcal/TC3xx/Mcu | SCU access plausibly correct for TC3xx. Not target-verified. |
+| Port | YES | BOTH | STUB | src/Port, mcal/TC3xx/Port | Pin-mux register model not deeply audited. |
+| Pwm | YES | BOTH | STUB | src/Pwm, mcal/TC3xx/Pwm | Stub. Not target-verified. |
+| CanTrcv | YES | BOTH | STUB | src/CanTrcv | Transceiver mode stubs only. |
+| Can (MCAL) | YES | TARGET | BROKEN | mcal/TC3xx/Can | CRITICAL: targets TC27x MultiCAN registers (0xF0000000). TC377 uses Bosch M_CAN (0xF0200000). Cannot drive hardware. Rewrite or iLLD integration required (ADR-001). |
+| Board | YES | TARGET | STUB | src/Board, target/ | LED/button pin abstraction. Not target-verified. |
+| Std_Types | YES | BOTH | YES | src/Std_Types | Types + compiler abstraction header. |
+| Csm | YES | HOST | STUB | src/Csm | Init-only skeleton. Duplicate Init removed 2026-04-21. |
+| CryIf | YES | HOST | STUB | src/CryIf | 18 lines, returns OK without routing. |
+| Crypto | YES | HOST | STUB | src/Crypto | Init-only skeleton. Duplicate Init removed 2026-04-21. |
+| KeyM | YES | HOST | STUB | src/KeyM | Init-only skeleton. Duplicate Init removed 2026-04-21. |
+| SecOC | YES | HOST | STUB | src/SecOC | 9 lines, stores TRUE. Not an implementation. |
+| StbM | YES | HOST | STUB | src/StbM | Init-only skeleton. Duplicate Init removed 2026-04-21. |
+| Xcp | YES | HOST | STUB | src/Xcp | Placeholder commands only. Duplicate Init removed 2026-04-21. |
+| NvM | YES | BOTH | PENDING | — | Not started. Required for Dem DTC persistence and Dcm DID storage. |
+| MemIf | YES | BOTH | PENDING | — | Not started. Required by NvM. |
+| Fee | YES | BOTH | PENDING | — | Not started. Emulated EEPROM on TC377 DFlash. |
+| Dcm | YES | BOTH | PENDING | — | Not started. UDS services 0x10/0x22/0x27/0x2E/0x31/0x19 required for v0.1. |
+| EthIf | YES | BOTH | PENDING | — | Not started. Required for gateway wedge (S32G2). |
+| TcpIp | YES | BOTH | PENDING | — | Not started. Required for gateway wedge. |
+| SoAd | YES | BOTH | PENDING | — | Not started. Required for gateway wedge. |
+| SomeIpXf | YES | BOTH | PENDING | — | Not started. Required for gateway wedge. |
 
-Completion rules
-- Any module marked In Scope=YES must have:
-  - `docs/SRS/<Module>.md`
-  - `docs/SWAD/<Module>.md`
-  - `docs/SWDD/<Module>.md`
-  - `docs/SWUT/<Module>.md`
-  - trace entries in the product traceability matrix under `evidence/03_Requirements_Architecture/`.
+---
+
+## Completion rules for YES modules
+
+A module moves from STUB/PENDING to TUV-submittable only when ALL of:
+
+1. Item Definition exists and covers the module's scope (shared doc, one per item)
+2. HARA complete with ASIL assignment for any safety-relevant function
+3. Software Safety Requirements authored and traced to HARA safety goals
+4. SW Architecture Design document (SWAD) with data flow, error handling, freedom-from-interference argument
+5. SW Detailed Design (SWDD) traceable to SWAD
+6. Unit tests with MC/DC coverage measurement for safety-critical functions; statement+branch 80%+ for all others
+7. MISRA C:2012 compliance checked; deviations documented in docs/MISRA_DEVIATIONS.md
+8. Static analysis (cppcheck MISRA) clean in CI
+9. Review record for each work product
+
+Do NOT mark a module as TUV-ready until all nine are present. Traceability cosplay
+(templates with DRAFT rows) does not satisfy any of these.
