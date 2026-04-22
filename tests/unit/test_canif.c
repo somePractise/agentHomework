@@ -68,6 +68,7 @@ static void test_CanIf_DynamicTxIdOverrides(void)
 static void test_CanIf_RxIndicationOfflineNoRoute(void)
 {
     Can_HwType mailbox;
+    PduInfoType pduInfo;
     uint8 data[2] = { 0x01u, 0x00u };
 
     PduRStub_Reset();
@@ -78,16 +79,19 @@ static void test_CanIf_RxIndicationOfflineNoRoute(void)
     mailbox.CanId = 0x101u;
     mailbox.Hoh = 0u;
     mailbox.ControllerId = 0u;
-    mailbox.length = 2u;
-    mailbox.sdu = data;
 
-    CanIf_RxIndication(0u, &mailbox);
+    pduInfo.SduDataPtr = data;
+    pduInfo.SduLength = 2u;
+    pduInfo.MetaDataPtr = NULL_PTR;
+
+    CanIf_RxIndication(&mailbox, &pduInfo);
     TEST_ASSERT_EQ_UINT(0u, PduRStub_RxCalled());
 }
 
 static void test_CanIf_RxIndicationOnlineRoutes(void)
 {
     Can_HwType mailbox;
+    PduInfoType pduInfo;
     uint8 data[2] = { 0x22u, 0x11u };
 
     PduRStub_Reset();
@@ -98,10 +102,12 @@ static void test_CanIf_RxIndicationOnlineRoutes(void)
     mailbox.CanId = 0x101u;
     mailbox.Hoh = 0u;
     mailbox.ControllerId = 0u;
-    mailbox.length = 2u;
-    mailbox.sdu = data;
 
-    CanIf_RxIndication(0u, &mailbox);
+    pduInfo.SduDataPtr = data;
+    pduInfo.SduLength = 2u;
+    pduInfo.MetaDataPtr = NULL_PTR;
+
+    CanIf_RxIndication(&mailbox, &pduInfo);
     TEST_ASSERT_EQ_UINT(1u, PduRStub_RxCalled());
     TEST_ASSERT_EQ_UINT(CANIF_PDU_ID_DemoCommand, PduRStub_LastPduId());
     TEST_ASSERT_EQ_UINT(2u, PduRStub_LastLength());

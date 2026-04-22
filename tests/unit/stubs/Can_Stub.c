@@ -6,11 +6,6 @@ static uint32 g_lastId = 0u;
 static uint8 g_lastLength = 0u;
 static uint8 g_lastData[64];
 
-static Can_RxIndicationCallbackType g_rxCb = NULL_PTR;
-static Can_TxConfirmationCallbackType g_txCb = NULL_PTR;
-static Can_ControllerBusOffCallbackType g_busOffCb = NULL_PTR;
-static Can_ControllerModeIndicationCallbackType g_modeCb = NULL_PTR;
-
 void CanStub_Reset(void)
 {
     g_writeCalled = 0u;
@@ -51,10 +46,13 @@ Std_ReturnType Can_SetControllerMode(uint8 ControllerId, Can_ControllerStateType
     return E_OK;
 }
 
-Can_ControllerStateType Can_GetControllerState(uint8 ControllerId)
+Std_ReturnType Can_GetControllerMode(uint8 ControllerId, Can_ControllerStateType* ControllerModePtr)
 {
     (void)ControllerId;
-    return CAN_CS_STARTED;
+    if (ControllerModePtr != NULL_PTR) {
+        *ControllerModePtr = CAN_CS_STARTED;
+    }
+    return E_OK;
 }
 
 Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType* PduPtr)
@@ -100,29 +98,12 @@ void Can_GetVersionInfo(Std_VersionInfoType* versioninfo)
     }
 }
 
-void Can_RegisterCallbacks(
-    Can_RxIndicationCallbackType RxIndicationCallback,
-    Can_TxConfirmationCallbackType TxConfirmationCallback,
-    Can_ControllerBusOffCallbackType ControllerBusOffCallback,
-    Can_ControllerModeIndicationCallbackType ControllerModeIndicationCallback
-)
-{
-    g_rxCb = RxIndicationCallback;
-    g_txCb = TxConfirmationCallback;
-    g_busOffCb = ControllerBusOffCallback;
-    g_modeCb = ControllerModeIndicationCallback;
-}
+/* R24-11: Can_RegisterCallbacks removed — CanIf_* callbacks are linked
+ * directly. Stub no longer needs to store them. */
 
 void Can_IsrHandler(uint8 ControllerId)
 {
     (void)ControllerId;
-}
-
-Std_ReturnType Can_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
-{
-    (void)ControllerId;
-    (void)BaudRateConfigID;
-    return E_OK;
 }
 
 Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType* ErrorStatePtr)

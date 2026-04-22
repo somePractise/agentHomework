@@ -10,9 +10,12 @@
 #include "Det.h"
 #include "Dem.h"
 #include "BswM.h"
-#include "Mcu.h"
+/* R24-11 seams: Mcu_Cfg.h now brings Mcu_Arch.h and Can_Cfg.h brings Can_Arch.h.
+ * The legacy "Mcu.h" and "Can.h" are NOT included here — they would re-define
+ * Mcu_ConfigType / Can_HwType with the pre-R24-11 flat layouts and collide
+ * with the Arch versions inside this same TU. EcuM only needs the symbols
+ * reached via the *_Cfg.h + CanIf.h / Mcu_Arch.h chain. */
 #include "Port.h"
-#include "Can.h"
 #include "Mcu_Cfg.h"
 #include "Port_Cfg.h"
 #include "Can_Cfg.h"
@@ -97,7 +100,17 @@ void EcuM_StartupOne(void)
     }
 
     Mcu_Init(&Mcu_Config);
-    
+    /* Two-phase PLL bring-up (SWS_Mcu_00250 / SWS_Mcu_00255):
+     *   1. Mcu_InitClock   — populate PLL configuration (no HW writes).
+     *   2. Mcu_DistributePllClock — start PLL, wait lock, switch CPU → PLL.
+     * Until this sequence runs, the CPU runs on the backup oscillator. Return
+     * values are intentionally discarded: EcuM has no recovery path here, and
+     * Mcu_DistributePllClock raises DET with MCU_E_PLL_NOT_LOCKED on failure.
+     * Downstream: a future Dem reaction hook should latch PLL failure into a
+     * persistent DTC; TODO tracked as a Phase 4 item. */
+    (void)Mcu_InitClock(Mcu_Config.DefaultClockSetting);
+    (void)Mcu_DistributePllClock();
+
     Port_Init(&Port_Config);
     
     Can_Init(&Can_Config);

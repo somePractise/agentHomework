@@ -73,10 +73,11 @@ void CanIf_MainFunction(void)
 {
 }
 
-void CanIf_RxIndication(uint8 Hth, const Can_HwType* Mailbox)
+/* R24-11 SWS_CANIF signatures (match Can_Cbk.h). */
+void CanIf_RxIndication(const Can_HwType* Mailbox, const PduInfoType* PduInfoPtr)
 {
-    (void)Hth;
     (void)Mailbox;
+    (void)PduInfoPtr;
 }
 
 void CanIf_TxConfirmation(PduIdType CanTxPduId)
@@ -89,7 +90,7 @@ void CanIf_ControllerBusOff(uint8 ControllerId)
     (void)ControllerId;
 }
 
-void CanIf_ControllerModeIndication(uint8 ControllerId, CanIf_ControllerModeType ControllerMode)
+void CanIf_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode)
 {
     (void)ControllerId;
     (void)ControllerMode;

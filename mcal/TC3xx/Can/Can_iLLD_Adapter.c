@@ -28,15 +28,8 @@
 
 /* ---- AUTOSAR / project headers ------------------------------------------- */
 #include "Can_iLLD_Adapter.h"
+#include "Can_Cbk.h"      /* R24-11 CanIf_* callback signatures (single source)  */
 #include "Det.h"
-
-/* CanIf callbacks — registered at runtime by CanIf_Init via Can_RegisterCallbacks().
- * Indirect dispatch avoids including CanIf.h (which pulls old Can.h → type clash).
- * Phase 3: introduce Can_Cbk.h seam + R24-11 CanIf_RxIndication signature. */
-static Can_RxIndicationFuncType             Can_iLLD_RxCb     = NULL_PTR;
-static Can_TxConfirmationFuncType           Can_iLLD_TxCb     = NULL_PTR;
-static Can_ControllerBusOffFuncType         Can_iLLD_BusOffCb = NULL_PTR;
-static Can_ControllerModeIndicationFuncType Can_iLLD_ModeCb   = NULL_PTR;
 
 /* =========================================================================
  * Board-specific pin assignments — edit per physical schematic
@@ -70,21 +63,6 @@ typedef struct {
 static Can_iLLD_ControllerType  Can_iLLD_Ctrl[CAN_ILLD_MAX_CONTROLLERS];
 static const Can_ConfigType    *Can_iLLD_ConfigPtr = NULL_PTR;
 static boolean                  Can_iLLD_Initialized = FALSE;
-
-/* =========================================================================
- * Can_RegisterCallbacks
- * Called by CanIf_Init to wire the upper-layer notification functions.
- * ========================================================================= */
-void Can_RegisterCallbacks(Can_RxIndicationFuncType         RxCb,
-                           Can_TxConfirmationFuncType       TxCb,
-                           Can_ControllerBusOffFuncType     BusOffCb,
-                           Can_ControllerModeIndicationFuncType ModeCb)
-{
-    Can_iLLD_RxCb     = RxCb;
-    Can_iLLD_TxCb     = TxCb;
-    Can_iLLD_BusOffCb = BusOffCb;
-    Can_iLLD_ModeCb   = ModeCb;
-}
 
 /* =========================================================================
  * Internal helpers
@@ -306,9 +284,7 @@ Std_ReturnType Can_SetControllerMode(uint8 ControllerId,
     }
 
     if (ret == E_OK) {
-        if (Can_iLLD_ModeCb != NULL_PTR) {
-            Can_iLLD_ModeCb(ControllerId, (uint8)st->state);
-        }
+        CanIf_ControllerModeIndication(ControllerId, st->state);
     }
     return ret;
 }
@@ -546,7 +522,7 @@ void Can_MainFunction_Read(void)
             break;
         }
 
-        /* Build AUTOSAR hardware mailbox descriptor */
+        /* Build AUTOSAR hardware mailbox descriptor (R24-11: no payload) */
         Can_HwType mailbox;
         mailbox.ControllerId = 0u;
         mailbox.Hoh          = 0u;   /* HRH 0 = FIFO0 on controller 0 */
@@ -557,12 +533,20 @@ void Can_MainFunction_Read(void)
             mailbox.CanId = rxMsg.messageId;
         }
 
-        mailbox.length = Can_iLLD_DlcToLen((uint8)rxMsg.dataLengthCode);
-        mailbox.sdu    = (const uint8 *)rxData;
+        /* R24-11: payload passed to CanIf via PduInfoType (second parameter).
+         * rxData lives on this stack frame; CanIf must consume/copy before
+         * the next loop iteration overwrites it.
+         * SWS_CANIF_00050: "The Data referenced by PduInfoPtr->SduDataPtr
+         * SHALL NOT be modified by CanIf." CanIf forwards to PduR, which
+         * forwards to Com; Com performs a synchronous memcpy into the
+         * signal buffer in Com_RxIndication. Lifetime is bounded by this
+         * synchronous call chain — the pointer is dead on return. */
+        PduInfoType pduInfo;
+        pduInfo.SduDataPtr  = (uint8 *)rxData;
+        pduInfo.SduLength   = (PduLengthType)Can_iLLD_DlcToLen((uint8)rxMsg.dataLengthCode);
+        pduInfo.MetaDataPtr = NULL_PTR;
 
-        if (Can_iLLD_RxCb != NULL_PTR) {
-            Can_iLLD_RxCb(0u /*Hth*/, &mailbox);
-        }
+        CanIf_RxIndication(&mailbox, &pduInfo);
     }
 }
 
@@ -582,9 +566,7 @@ void Can_MainFunction_Write(void)
             if (IfxCan_Can_isTransmissionCompleted(&st->node, (IfxCan_Can_TxBufferIndex)i) == TRUE) {
                 PduIdType handle = st->txPduHandle[i];
                 st->txPduValid[i] = FALSE;
-                if (Can_iLLD_TxCb != NULL_PTR) {
-                    Can_iLLD_TxCb(handle);
-                }
+                CanIf_TxConfirmation(handle);
             }
         }
     }
@@ -605,9 +587,7 @@ void Can_MainFunction_BusOff(void)
     Ifx_CAN_N_PSR psr = IfxCan_Can_getNodeProtocolStatus(&st->node);
     if (psr.B.BO != 0u) {
         st->state = CAN_CS_STOPPED;
-        if (Can_iLLD_BusOffCb != NULL_PTR) {
-            Can_iLLD_BusOffCb(0u);
-        }
+        CanIf_ControllerBusOff(0u);
     }
 }
 
@@ -646,9 +626,7 @@ void Can_IsrHandler(uint8 ControllerId)
     /* Bus-off: notify upper layer, set state to STOPPED */
     if (ir.B.BO != 0u) {
         st->state = CAN_CS_STOPPED;
-        if (Can_iLLD_BusOffCb != NULL_PTR) {
-            Can_iLLD_BusOffCb(ControllerId);
-        }
+        CanIf_ControllerBusOff(ControllerId);
     }
 
     /* Rx FIFO0 message lost — overrun, silently dropped by HW */

@@ -76,17 +76,13 @@ typedef uint8 Can_ErrorStateType;
 /* ---- hardware object handle ---------------------------------------------- */
 typedef uint8 Can_HwHandleType;
 
-/* ---- HW mailbox descriptor (passed to CanIf_RxIndication) ---------------- */
+/* ---- HW mailbox descriptor (passed to CanIf_RxIndication) ----------------
+ * R24-11 SWS_Can_91021: mailbox carries only CanId + Hoh + ControllerId.
+ * Payload travels in the second parameter (PduInfoType). See Can_Cbk.h. */
 typedef struct {
     uint32            CanId;        /* CAN identifier (11- or 29-bit) */
-    Can_HwHandleType  Hoh;          /* hardware object handle */
+    Can_HwHandleType  Hoh;          /* hardware object handle (HRH for Rx) */
     uint8             ControllerId; /* controller index */
-    /* DEPRECATED: length and sdu are kept for ABI compat with the pre-R24-11
-     * CanIf_RxIndication(uint8 Hth, const Can_HwType*) signature used by the
-     * current CanIf.c. Phase 3: introduce Can_Cbk.h; update CanIf to R24-11
-     * CanIf_RxIndication(const Can_HwType*, const PduInfoType*); remove these. */
-    uint8             length;       /* payload length (0–64) */
-    const uint8      *sdu;          /* payload pointer */
 } Can_HwType;
 
 /* ---- PDU passed to Can_Write --------------------------------------------- */
@@ -124,22 +120,10 @@ typedef struct {
 
 /* =========================================================================
  * API function declarations
- * ========================================================================= */
-
-/* ---- callback registration (pre-R24-11; Phase 3: replace with Can_Cbk.h) - */
-typedef void (*Can_RxIndicationFuncType)(uint8 Hth, const Can_HwType *Mailbox);
-typedef void (*Can_TxConfirmationFuncType)(PduIdType CanTxPduId);
-typedef void (*Can_ControllerBusOffFuncType)(uint8 ControllerId);
-typedef void (*Can_ControllerModeIndicationFuncType)(uint8 ControllerId,
-                                                     uint8 ControllerMode);
-
-void Can_RegisterCallbacks(Can_RxIndicationFuncType         RxCb,
-                           Can_TxConfirmationFuncType       TxCb,
-                           Can_ControllerBusOffFuncType     BusOffCb,
-                           Can_ControllerModeIndicationFuncType ModeCb);
-
-/* =========================================================================
- * API function declarations
+ *
+ * Upper-layer notification callbacks are declared in Can_Cbk.h and invoked
+ * directly by name from the CAN driver (R24-11 direct linkage; no runtime
+ * callback registration).
  * ========================================================================= */
 
 void Can_Init(const Can_ConfigType *ConfigPtr);

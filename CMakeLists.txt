@@ -28,6 +28,16 @@ endif()
 # Option to disable target MCAL sources and use host mocks for CI/host testing
 option(DISABLE_TARGET_MCAL "Disable target MCAL sources and use host mocks" OFF)
 
+# Legacy pre-R24-11 CAN + MCU skeletons (src/Can/Can_Bsw.{c,h},
+# mcal/TC3xx/Can/Can.{c,h}, src/Mcu/Mcu.{c,h}, unit_mcal_can, unit_mcu).
+# Kept in the tree for historical reference but EXCLUDED from the default
+# build: the legacy Mcu_ConfigType / Can_HwType flat layouts conflict with
+# the R24-11 *_Arch.h types used by the iLLD adapters + CanIf after Phase 3.
+# Enable only if you know why you need it (historical test resurrection).
+option(ENABLE_LEGACY_CAN_SKELETON
+       "Compile legacy pre-R24-11 CAN + MCU skeletons (incompatible with R24-11 *_Arch.h)"
+       OFF)
+
 # Include directories (generated configs first)
 include_directories(
     ${CMAKE_SOURCE_DIR}/generated
@@ -99,7 +109,11 @@ include_directories(
 # iLLD integration: only when -DiLLD_ROOT=<path> is provided (target builds).
 # SYSTEM suppresses all compiler warnings from iLLD vendor headers (TriCore
 # GCC extensions, anonymous structs, etc.) that are not our code to fix.
-if(DEFINED iLLD_ROOT)
+#
+# Guard: DEFINED alone is not enough — an empty `-DiLLD_ROOT=` or stale cache
+# entry passes DEFINED but leaves the path empty, which would configure OK and
+# blow up at compile. Require a non-empty value.
+if(DEFINED iLLD_ROOT AND NOT iLLD_ROOT STREQUAL "")
     include_directories(SYSTEM
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Can
@@ -118,8 +132,15 @@ if(DEFINED iLLD_ROOT)
     message(STATUS "iLLD_ROOT set to ${iLLD_ROOT} — iLLD headers included")
 else()
     if(NOT DISABLE_TARGET_MCAL)
-        message(WARNING "DISABLE_TARGET_MCAL=OFF but iLLD_ROOT not set. "
-                        "Set -DiLLD_ROOT=<path> to enable iLLD adapter compilation.")
+        # Fail early: without iLLD_ROOT the target MCAL sources reference
+        # Ifx*.h that are not on the include path, so the build will explode
+        # deep in Can_iLLD_Adapter.c with unhelpful errors. Better to bail
+        # at configure time with a clear message.
+        message(FATAL_ERROR
+            "DISABLE_TARGET_MCAL=OFF but iLLD_ROOT is not set. "
+            "Either pass -DiLLD_ROOT=<path-to-iLLD-V1.21.0> to build the "
+            "iLLD adapter, or pass -DDISABLE_TARGET_MCAL=ON for the "
+            "host-mock CI build.")
     endif()
 endif()
 
@@ -128,7 +149,6 @@ endif()
 # App sources are handled separately below (excluded from host/CI builds).
 set(BSW_SOURCES
     src/BswM/BswM.c
-    src/Can/Can_Bsw.c
     src/CanIf/CanIf.c
     src/CanNm/CanNm.c
     src/CanSM/CanSM.c
@@ -146,7 +166,6 @@ set(BSW_SOURCES
     src/Dma/Dma.c
     src/EcuM/EcuM.c
     src/KeyM/KeyM.c
-    src/Mcu/Mcu.c
     src/Nm/Nm.c
     src/Os/Os.c
     src/Os/Os_Isr.c
@@ -171,6 +190,18 @@ if(NOT DISABLE_TARGET_MCAL)
         src/Board/Board.c
         src/Adc/Adc.c
     )
+endif()
+
+# Legacy skeletons (opt-in only — see ENABLE_LEGACY_CAN_SKELETON option).
+# These .c files use pre-R24-11 Can.h / Mcu.h flat types that conflict with
+# the Arch.h types used by the iLLD adapters in a single TU.
+if(ENABLE_LEGACY_CAN_SKELETON)
+    list(APPEND BSW_SOURCES
+        src/Can/Can_Bsw.c
+        src/Mcu/Mcu.c
+    )
+    message(STATUS "ENABLE_LEGACY_CAN_SKELETON=ON — building legacy Can_Bsw.c + Mcu.c "
+                   "(uses pre-R24-11 Can.h/Mcu.h types)")
 endif()
 
 # Generated config sources — GLOB is intentional here: these files are produced
