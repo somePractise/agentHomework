@@ -7,6 +7,14 @@
  * to declare the callbacks; CanIf includes it to ensure its definitions match.
  * No forward externs, no drift between caller and callee.
  *
+ * R24-11 behavioural change (vs. pre-R24-11 Classic AUTOSAR):
+ *   Older revisions registered callbacks at runtime via
+ *   `Can_RegisterCallbacks()`. R24-11 deletes that API: the callbacks
+ *   declared here are called directly by the CAN driver, and the linker
+ *   resolves them against CanIf (or a host-test stub). No registration step,
+ *   no function-pointer indirection, no runtime mismatch between the
+ *   expected and installed callback signatures.
+ *
  * Normative references (R24-11 SWS_CANIF):
  *   CanIf_RxIndication             — SWS_CANIF_00006  (Mailbox + PduInfo)
  *   CanIf_TxConfirmation           — SWS_CANIF_00007
