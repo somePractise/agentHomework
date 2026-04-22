@@ -86,6 +86,29 @@ cmake -B build_tc377 \
 cmake --build build_tc377 2>&1 | tee build_tc377.log
 ```
 
+#### 1.5b-compile interim status (2026-04-22)
+
+Partial run with `DISABLE_TARGET_MCAL=ON` (host-mock MCAL, no iLLD) to
+isolate the toolchain wiring from the iLLD adapter. Confirms the BSW
+sources and host mocks are TriCore-clean before the full iLLD build.
+
+| Field | Value |
+|---|---|
+| Date | 2026-04-22 |
+| Operator | daniel.turcu |
+| HighTec GCC version | tricore-gcc 4.9.4 (HDP-v4.9.3.0-infineon-1.0-fb21a99) |
+| iLLD version | NOT INSTALLED — full 1.5b blocked pending iLLD drop |
+| CMake version | 4.3.1 |
+| Build generator | MinGW Makefiles |
+| Configure result | PASS — HighTec prefix auto-detected as `tricore-` |
+| Compile result | **PASS** — 80/80 .c files compile, 0 compile errors, 1 warning (`PDU_ID_TYPE_DEFINED` redefined in `PduR_Types.h`) |
+| Link result | N/A — `DISABLE_TARGET_MCAL=ON` produces no `app` target; the 23 test binaries fail link (missing `_start` — tests don't include `target/tc377/startup/`, by design) |
+| Toolchain fixes folded into this run | prefix auto-detect (`tricore-` vs `tricore-elf-`); `-mhard-float` removed (not supported by HDP v4.9.x); `-Wl,-T,"..."` quoting for path-with-space; startup-file match regex broadened for the `tricore-gcc` prefix; `RLM_LICENSE=C:\HighTec\licenses` required for the license check to succeed |
+| 1.5b-compile result | **PASS (compile-only)** |
+| Full 1.5b result | PENDING — needs iLLD V1.21.0 (github.com/Infineon/illd_release_tc3x @ a6ec6bb per `mcal/TC3xx/.iLLD_version`) |
+
+#### 1.5b full run — recorded after iLLD lands
+
 | Field | Value |
 |---|---|
 | Date | |

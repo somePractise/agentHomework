@@ -233,7 +233,9 @@ if(TARGET app)
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/tasking/cstart_tc2.c
             )
             target_include_directories(app PRIVATE ${CMAKE_SOURCE_DIR}/target/tc377/startup/tasking)
-        elseif(CMAKE_C_COMPILER MATCHES "tricore-elf-gcc(\\.exe)?$")
+        elseif(CMAKE_C_COMPILER MATCHES "tricore-(elf-)?gcc(\\.exe)?$")
+            # Matches both HighTec prefixes: `tricore-gcc` (Infineon-branded
+            # v4.9.3.x-infineon-*) and `tricore-elf-gcc` (legacy community tier).
             target_sources(app PRIVATE
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/hightec/startup_tc377.S
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/hightec/vectors_tc377.S

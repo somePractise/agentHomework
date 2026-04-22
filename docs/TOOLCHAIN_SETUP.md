@@ -17,7 +17,14 @@ Registration required (email). Provides:
 - macOS is not supported by HighTec (use a Linux VM or CI runner for cross-compile)
 
 **Version to use:** use v4.9.3.x or newer (v4.9+ required for `-mcpu=tc37xx`).
-HighTec releases are versioned as `vX.Y.Z.W-tricore` (e.g. `v4.9.3.0-tricore`).
+HighTec releases have shipped under two naming conventions:
+- Legacy community tier: `vX.Y.Z.W-tricore`, binary prefix `tricore-elf-*`
+- Infineon-branded free entry (current): `vX.Y.Z.W-infineon-N.0`, binary prefix `tricore-*` (no `-elf-`)
+
+The CMake toolchain file `cmake/toolchain-tricore-hightec.cmake` auto-detects
+whichever prefix is on PATH. Override with `-DTRICORE_TOOLCHAIN_PREFIX=<bin>/<prefix>`
+if both are installed or the installer placed the binaries off PATH.
+
 Version pinning will be added to `mcal/TC3xx/` when iLLD integration lands (ADR-001 Phase 2).
 
 ---
@@ -31,11 +38,25 @@ Version pinning will be added to `mcal/TC3xx/` when iLLD integration lands (ADR-
    ```
    C:\HighTec\toolchains\tricore\v<version>\bin
    ```
-5. Open a new terminal and verify:
+5. **Set the RLM license environment variable.** The Infineon-branded installer
+   ships a valid license file but does NOT export the `RLM_LICENSE` variable on
+   its own, so the compiler fails with `error: license check failed` (RLM error
+   code -102) on first use. Point the variable at the default licenses folder:
+   ```powershell
+   # PowerShell, machine-wide
+   [Environment]::SetEnvironmentVariable('RLM_LICENSE', 'C:\HighTec\licenses', 'User')
    ```
-   tricore-elf-gcc --version
+   or, ad-hoc per session:
+   ```powershell
+   $env:RLM_LICENSE = 'C:\HighTec\licenses'
    ```
-   Expected output: `tricore-elf-gcc (GCC) X.Y.Z ...`
+6. Open a new terminal and verify:
+   ```
+   tricore-gcc --version        # Infineon-branded v4.9.3.x-infineon-*
+   # OR
+   tricore-elf-gcc --version    # legacy community tier
+   ```
+   Expected output: `tricore-gcc.exe (HighTec Release HDP-v4.9.3.0-infineon-...) 4.9.4 ...`
 
 ---
 
@@ -131,9 +152,12 @@ For safety builds, obtain the HighTec Safety Compiler (commercial tier) and use
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `tricore-elf-gcc: not found` | Not on PATH | Add `<install>/bin` to PATH |
+| `tricore-gcc: not found` / `tricore-elf-gcc: not found` | Not on PATH | Add `<install>/bin` to PATH |
+| `error: license check failed` (RLM -102) | `RLM_LICENSE` env var unset | `setx RLM_LICENSE C:\HighTec\licenses` (or export on Linux) |
+| `unrecognized command line option '-mhard-float'` | HighTec v4.9.x doesn't expose this flag | Already removed — FPU ABI follows `-mcpu=tc37xx` implicitly |
 | `cannot find -lc` | Missing TriCore newlib | Reinstall HighTec, select all components |
 | `unrecognized -mcpu=tc37xx` | Old toolchain version | Upgrade to v4.9+ |
 | ELF is x86, not TriCore | Wrong toolchain file used | Verify `-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-tricore-hightec.cmake` |
 | Linker script not found | tc377.ld missing or wrong path | Check `target/tc377/tc377.ld` exists; override with `-DTRICORE_LINKER_SCRIPT=` |
+| `No such file or directory` on the linker script with a space | Unquoted path with space | Already fixed — `-Wl,-T,"..."` form in toolchain file |
 | Trap on cold start | Wrong startup code or stack init | Verify startup_tc377.S is linked; check `__USTACK0`/`__ISTACK0` in tc377.ld |

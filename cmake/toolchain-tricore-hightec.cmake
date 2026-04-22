@@ -27,10 +27,26 @@ set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR tricore)
 
 # --- Toolchain prefix ----------------------------------------------------------
-# Default: tricore-elf-gcc assumed to be on PATH after HighTec installation.
-# Override: -DTRICORE_TOOLCHAIN_PREFIX=<absolute-path>/bin/tricore-elf-
+# The HighTec distribution has shipped under two different binary naming
+# conventions over time:
+#   - Older community builds (legacy tier)    : tricore-elf-gcc, tricore-elf-ld, ...
+#   - Infineon-branded free-entry v4.9.3.x-infineon-*: tricore-gcc, tricore-ld, ...
+# Default behaviour: try `tricore-` first (current Infineon-branded install),
+# fall back to `tricore-elf-` (legacy). Integrators on non-standard installs
+# can still force the prefix with -DTRICORE_TOOLCHAIN_PREFIX=<absolute>/bin/<prefix>.
 if(NOT DEFINED TRICORE_TOOLCHAIN_PREFIX)
-    set(TRICORE_TOOLCHAIN_PREFIX "tricore-elf-")
+    find_program(_TRICORE_GCC_NEW NAMES "tricore-gcc" "tricore-gcc.exe")
+    if(_TRICORE_GCC_NEW)
+        set(TRICORE_TOOLCHAIN_PREFIX "tricore-")
+    else()
+        find_program(_TRICORE_GCC_LEGACY NAMES "tricore-elf-gcc" "tricore-elf-gcc.exe")
+        if(_TRICORE_GCC_LEGACY)
+            set(TRICORE_TOOLCHAIN_PREFIX "tricore-elf-")
+        else()
+            set(TRICORE_TOOLCHAIN_PREFIX "tricore-")  # for the error message below
+        endif()
+    endif()
+    message(STATUS "HighTec prefix auto-detected: ${TRICORE_TOOLCHAIN_PREFIX}")
 endif()
 
 # Verify the compiler is findable before CMake silently falls back to the host compiler.
@@ -39,7 +55,9 @@ if(NOT _TRICORE_GCC)
     message(FATAL_ERROR
         "HighTec TriCore GCC not found: '${TRICORE_TOOLCHAIN_PREFIX}gcc'\n"
         "Install the free entry toolchain from https://free-entry-toolchain.hightec-rt.com/\n"
-        "and add <install>/bin to PATH, or set -DTRICORE_TOOLCHAIN_PREFIX=<absolute-path>/bin/tricore-elf-")
+        "and add <install>/bin to PATH, or set -DTRICORE_TOOLCHAIN_PREFIX=<absolute-path>/bin/<prefix>\n"
+        "Known prefixes: 'tricore-' (Infineon-branded v4.9.3.x-infineon-*) "
+        "or 'tricore-elf-' (legacy community tier).")
 endif()
 
 set(CMAKE_C_COMPILER   "${TRICORE_TOOLCHAIN_PREFIX}gcc${CMAKE_EXECUTABLE_SUFFIX}" CACHE PATH "")
@@ -59,15 +77,16 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 set(TRICORE_CPU "tc37xx" CACHE STRING "TriCore CPU variant (tc37xx for TC377)")
 
 # --- Compiler flags -----------------------------------------------------------
-# -mcpu=tc37xx        : selects TC377 instruction set and hardware features
-# -mhard-float        : use hardware FPU (TC3xx has single-precision FPU on all cores).
-#                       Community users without FPU hardware should not need -msoft-float;
-#                       TC377 always has a hardware FPU. If linking against a soft-float
-#                       newlib, add -msoft-float and remove -mhard-float.
+# -mcpu=tc37xx        : selects TC377 instruction set and hardware features,
+#                       including implicit FPU availability. HighTec tricore-gcc
+#                       4.9.4 (Infineon-branded v4.9.3.0) does NOT expose
+#                       `-mhard-float` / `-msoft-float`: the FPU ABI is driven
+#                       entirely by -mcpu=. Adding `-mhard-float` here fails
+#                       with "unrecognized command line option".
 # -ffunction-sections : place each function in its own section (enables --gc-sections)
 # -fdata-sections     : place each variable in its own section
 # -fno-common         : no common symbols; required for embedded (prevents silent BSS issues)
-set(_TC_FLAGS "-mcpu=${TRICORE_CPU} -mhard-float -ffunction-sections -fdata-sections -fno-common")
+set(_TC_FLAGS "-mcpu=${TRICORE_CPU} -ffunction-sections -fdata-sections -fno-common")
 
 set(CMAKE_C_FLAGS_INIT   "${_TC_FLAGS}"                                      CACHE STRING "")
 set(CMAKE_ASM_FLAGS_INIT "${_TC_FLAGS} -x assembler-with-cpp"               CACHE STRING "")
@@ -95,9 +114,13 @@ if(NOT DEFINED TRICORE_LINKER_SCRIPT)
 endif()
 
 # Append linker script to EXE linker flags at configure time.
-# -Wl,-T, form is required: bare -T<path> fails when the path contains spaces.
+# The path is double-quoted because otherwise a space in the repo path (e.g.
+# "D:/Autosar VSCODe/target/tc377/tc377.ld") is split by the shell between
+# -Wl,-T,D:/Autosar and VSCODe/target/... and gcc sees two arguments. The
+# embedded quotes survive the Makefile layer and gcc strips them before
+# passing the path to ld.
 set(CMAKE_EXE_LINKER_FLAGS_INIT
-    "${CMAKE_EXE_LINKER_FLAGS_INIT} -Wl,-T,${TRICORE_LINKER_SCRIPT}")
+    "${CMAKE_EXE_LINKER_FLAGS_INIT} -Wl,-T,\"${TRICORE_LINKER_SCRIPT}\"")
 
 # --- Search path configuration ------------------------------------------------
 # Programs (cmake, ninja, etc.) are host tools — never look in sysroot for them.
