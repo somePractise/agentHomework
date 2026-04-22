@@ -17,7 +17,11 @@ add_executable(unit_pdur_routing
     ${CMAKE_SOURCE_DIR}/tests/unit/stubs/CanIf_Stub.c
     ${CMAKE_SOURCE_DIR}/tests/unit/stubs/CanNm_Stub.c
     ${CMAKE_SOURCE_DIR}/tests/unit/stubs/CanTp_Stub.c
+    ${CMAKE_SOURCE_DIR}/tests/unit/stubs/Com_Stub.c
     ${CMAKE_SOURCE_DIR}/src/PduR/PduR_Routing.c
+    # PduR.c provides PduR_ComRxIndication / PduR_ComTxConfirmation which
+    # PduR_Routing.c forwards to. Without it the test fails to link.
+    ${CMAKE_SOURCE_DIR}/src/PduR/PduR.c
     ${CMAKE_SOURCE_DIR}/generated/PduR/PduR_Cfg.c
 )
 

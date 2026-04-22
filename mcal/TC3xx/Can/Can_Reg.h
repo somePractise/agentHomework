@@ -195,20 +195,10 @@ extern volatile Can_MoType Can_HalMos[CAN_MAX_CONTROLLERS][CAN_MAX_MO_PER_CONTRO
         &Can_HalMos[(ControllerId)][(MoIndex)] : NULL_PTR)
 #endif
 
-/* Bit Timing Structure */
-typedef struct {
-    uint16 Prescaler;
-    uint8 PropSeg;
-    uint8 PhaseSeg1;
-    uint8 PhaseSeg2;
-    uint8 SyncJumpWidth;
-} Can_BitTimingType;
-
-/* Forward declarations */
-typedef uint8 Can_HwHandleType;
-
-/* Helper functions */
-extern uint8 Can_GetControllerFromHth(Can_HwHandleType Hth);
-extern uint8 Can_GetMoIndexFromHth(Can_HwHandleType Hth);
+/* NOTE: Can_BitTimingType, Can_HwHandleType, and the legacy Can_Get*FromHth
+ * helpers used to live here. They were removed when the legacy Can.c
+ * skeleton was deleted (Phase 4a). The R24-11 canonical definitions are in
+ * mcal/include/Can_Arch.h; this header is only responsible for TC3xx CAN
+ * register layouts consumed by the host-test HAL (tests/unit/hal/mcal_hal.c). */
 
 #endif /* CAN_REG_H */

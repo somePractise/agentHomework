@@ -1,7 +1,6 @@
 #include <stdio.h>
 
 int main(void) {
-    printf("test_comm: PASS
-");
+    printf("test_comm: PASS\n");
     return 0;
 }

@@ -1058,7 +1058,8 @@ def generate_can(module, outdir):
  * pulling both into the same TU triggers a hard redefinition error. */
 #include "Can_Arch.h"
 
-#define CAN_VENDOR_ID           0x01u
+/* CAN_VENDOR_ID is defined in Can_Arch.h (R24-11 MCAL seam). Redefining it
+ * here would produce a duplicate-macro warning on strict build settings. */
 #define CAN_MAX_CONTROLLERS     {len(controllers) or 1}u
 #define CAN_MAX_MO_PER_CONTROLLER 32u
 #define CAN_MAX_HW_HANDLES      64u
@@ -1173,7 +1174,8 @@ def generate_mcu(module, outdir):
  * Mcu_ClockConfigType which is bit-incompatible with the Arch.h layout. */
 #include "Mcu_Arch.h"
 
-#define MCU_VENDOR_ID              0x01u
+/* MCU_VENDOR_ID is defined in Mcu_Arch.h (R24-11 MCAL seam). Redefining
+ * it here would produce a duplicate-macro warning. */
 #define MCU_MAX_CLOCK_SETTINGS     1u
 
 extern const Mcu_ConfigType Mcu_Config;

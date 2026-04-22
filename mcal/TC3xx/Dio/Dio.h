@@ -22,6 +22,7 @@ typedef uint8 Dio_PortType;
 
 #define DIO_LEVEL_LOW          0x00u
 #define DIO_LEVEL_HIGH         0x01u
+/* DIO_CHANNEL(port, pin) is defined in Dio_Cfg.h (included above). */
 
 typedef struct {
     Dio_PortType Port;

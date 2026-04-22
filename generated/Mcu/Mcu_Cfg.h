@@ -15,7 +15,8 @@
  * Mcu_ClockConfigType which is bit-incompatible with the Arch.h layout. */
 #include "Mcu_Arch.h"
 
-#define MCU_VENDOR_ID              0x01u
+/* MCU_VENDOR_ID is defined in Mcu_Arch.h (R24-11 MCAL seam). Redefining
+ * it here would produce a duplicate-macro warning. */
 #define MCU_MAX_CLOCK_SETTINGS     1u
 
 extern const Mcu_ConfigType Mcu_Config;

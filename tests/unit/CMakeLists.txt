@@ -108,6 +108,13 @@ add_executable(unit_mcal_pwm
     ${CMAKE_SOURCE_DIR}/mcal/TC3xx/Dio/Dio.c
 )
 
+# BEFORE: force the MCAL Dio.h (with Dio_WriteChannel / DIO_LEVEL_* / DIO_CHANNEL
+# via Dio_Cfg.h) to resolve ahead of src/Dio/Dio.h (the BSW 2-arg Dio_WritePin
+# wrapper). Pwm.c uses the MCAL API, and without BEFORE the globally inherited
+# src/Dio include path wins and the MCAL declarations are invisible.
+target_include_directories(unit_mcal_pwm BEFORE PRIVATE
+    ${CMAKE_SOURCE_DIR}/mcal/TC3xx/Dio
+)
 target_include_directories(unit_mcal_pwm PRIVATE ${TEST_INCLUDE_DIRS})
 target_compile_definitions(unit_mcal_pwm PRIVATE MCAL_HOST_TEST PWM_HW_ENABLE=0)
 

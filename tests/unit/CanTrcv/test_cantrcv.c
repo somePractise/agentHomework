@@ -7,7 +7,10 @@ static void test_init_and_mode_transition(void)
     static const CanTrcv_ChannelConfigType channels[] = { { .TransceiverId = 0u, .ControllerId = 0u, .NetworkId = 0u, .WakeupSource = 0u } };
     static const CanTrcv_ConfigType cfg = { .Channels = channels, .ChannelCount = 1u };
 
-    CanTrcv_TrcvModeType mode = CANTRCV_TRCVMODE_UNKNOWN;
+    /* Initial sentinel: anything distinct from the expected post-Init mode
+     * (NORMAL=0) so the GetOpMode read below can be observed writing. The
+     * CanTrcv_TrcvModeType enum only defines NORMAL/STANDBY/SLEEP. */
+    CanTrcv_TrcvModeType mode = CANTRCV_TRCVMODE_STANDBY;
 
     CanTrcv_Init(&cfg);
 

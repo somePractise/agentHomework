@@ -93,6 +93,11 @@ void Pwm_MainFunction(void)
         Pwm_OutputState[0] = PWM_LOW;
     }
 #else
+    /* Software-emulated PWM — toggle a Dio pin via the MCAL Dio channel API.
+     * The DIO_CHANNEL(port, pin) macro lives in mcal/TC3xx/Dio/Dio_Cfg.h;
+     * unit_mcal_pwm must include mcal/TC3xx/Dio BEFORE src/Dio so that
+     * this translation unit resolves "Dio.h" to the MCAL header rather
+     * than the BSW 2-arg wrapper. */
     if (phase < onTicks) {
         Dio_WriteChannel(DIO_CHANNEL(BOARD_PWM_PORT, BOARD_PWM_PIN), DIO_LEVEL_LOW);
         Pwm_OutputState[0] = PWM_HIGH;

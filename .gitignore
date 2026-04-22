@@ -45,3 +45,5 @@ as_out.txt
 cmd_foo.txt
 build-*.log
 .context/
+build_host.log
+build_host/

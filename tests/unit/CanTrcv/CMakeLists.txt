@@ -13,6 +13,9 @@ add_executable(unit_cantrcv
     ${CMAKE_SOURCE_DIR}/tests/unit/test_framework.c
     test_cantrcv.c
     ${CMAKE_SOURCE_DIR}/tests/unit/stubs/Det_Stub.c
+    ${CMAKE_SOURCE_DIR}/tests/unit/stubs/CanSM_Stub.c
+    ${CMAKE_SOURCE_DIR}/tests/unit/stubs/Can_Stub.c
+    ${CMAKE_SOURCE_DIR}/tests/unit/stubs/EcuM_Stub.c
     ${CMAKE_SOURCE_DIR}/src/CanTrcv/CanTrcv.c
     ${CMAKE_SOURCE_DIR}/generated/CanTrcv/CanTrcv_Cfg.c
 )

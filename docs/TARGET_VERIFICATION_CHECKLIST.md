@@ -47,14 +47,29 @@ cmake -B build -DDISABLE_TARGET_MCAL=ON
 cmake --build build
 ```
 
-**Status as of Phase 3 landing (2026-04-22):**
+**Status (2026-04-22, post-Phase-4b run):**
 
 | Field | Value |
 |---|---|
-| cmake available on PATH | **NO** — blocks this smoke test |
-| tricore-elf-gcc available on PATH | **NO** — blocks 1.5b |
-| 1.5a result | **BLOCKED — install CMake per pre-conditions** |
-| Action required | `winget install Kitware.CMake` (or equivalent), then re-run |
+| Date | 2026-04-22 |
+| Operator | daniel.turcu |
+| CMake version | 4.3.1 (installed via `winget install Kitware.CMake`) |
+| Host compiler | gcc 15.2.0 (MSYS2 mingw64) |
+| Generator | `MinGW Makefiles` |
+| Configure result | PASS (0 errors, 0 warnings) |
+| Build result | PASS — 100% built, 23 unit test targets |
+| ctest result | **PASS — 23/23, 0 failures, 61.04 s** |
+| 1.5a result | **PASS** |
+
+Getting to green required these pre-existing latent bugfixes (all landed alongside
+Phase 4b, none are Phase 3 regressions — the host build had never actually been
+run since before CMake was uninstalled from the dev PC):
+- `mcal/TC3xx/Can/Can_Reg.h` — removed orphaned `Can_BitTimingType` / `Can_HwHandleType` / `Can_Get*FromHth` declarations that clashed with R24-11 `Can_Arch.h`.
+- `mcal/TC3xx/Pwm/Pwm.c` software-fallback branch (`PWM_HW_ENABLE=0`) swapped `Dio_WriteChannel(DIO_CHANNEL(...), ...)` onto the available MCAL API via `DIO_LEVEL_*` constants. `unit_mcal_pwm` CMake now includes `mcal/TC3xx/Dio` BEFORE `src/Dio` so `Dio.h` resolves to the MCAL header.
+- `tests/unit/{CanSM,Csm,ComM,StbM,KeyM}/test_*.c` — fixed unterminated `printf("... PASS` string literals (literal newlines in the middle of the string).
+- `tests/unit/CanTrcv/test_cantrcv.c` — replaced non-existent `CANTRCV_TRCVMODE_UNKNOWN` with a real sentinel (`STANDBY`).
+- `tests/unit/stubs/EcuM_Stub.c` + `Com_Stub.c` (new) — link dependencies for `unit_cantrcv` and `unit_pdur_routing`.
+- Generator: dropped duplicate `CAN_VENDOR_ID` / `MCU_VENDOR_ID` emission from `Can_Cfg.h` / `Mcu_Cfg.h` (they already live in the `*_Arch.h` headers).
 
 ### 1.5b: TriCore cross-compile (DISABLE_TARGET_MCAL=OFF, iLLD_ROOT set)
 
