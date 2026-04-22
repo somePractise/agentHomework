@@ -118,5 +118,18 @@ void CanSM_TransceiverModeIndication(
  */
 Std_ReturnType CanSM_CheckWakeup(NetworkHandleType network);
 
+/**
+ * @brief Asynchronous wakeup indication (Phase 5c).
+ * @param network Network handle whose transceiver detected a wakeup pulse.
+ * @return E_OK if the indication was latched, E_NOT_OK for invalid network.
+ * @details SWS_CanSM R24-11 companion to CanSM_CheckWakeup. Call sites:
+ *          EcuM wakeup ISR path, CanTrcv wakeup notification, or any
+ *          async source that needs to drive CanSM toward COM restart.
+ *          On the next CanSM_TransceiverModeIndication(NORMAL) the latched
+ *          wakeup drives the network to FULL_COMMUNICATION and fires
+ *          ComM_BusSm_ModeIndication + BswM_CurrentState.
+ */
+Std_ReturnType CanSM_WakeupIndication(NetworkHandleType network);
+
 #endif /* CANSM_H */
 

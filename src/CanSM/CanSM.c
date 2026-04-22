@@ -22,6 +22,11 @@ static CanSM_StateType CanSM_NetworkState[CANSM_MAX_NETWORKS];
 static CanTrcv_TrcvModeType CanSM_TransceiverMode[CANSM_MAX_NETWORKS];
 static uint8 CanSM_BusOffCounter[CANSM_MAX_NETWORKS];
 static uint16 CanSM_BusOffTimer[CANSM_MAX_NETWORKS];
+/* Phase 5c: per-network wakeup state. See CanSM_Types.h for the states.
+ * The armed flag is consumed exactly once — either by the next NORMAL
+ * TransceiverModeIndication (async path, CanTrcv reported the pulse),
+ * or by the next CheckWakeup poll resolving E_OK (sync path). */
+static CanSM_WakeupStateType CanSM_WakeupState[CANSM_MAX_NETWORKS];
 static const CanSM_ConfigType* CanSM_ConfigPtr = NULL_PTR;
 
 #ifndef CANSM_MAINFUNCTION_PERIOD_MS
@@ -107,6 +112,7 @@ void CanSM_Init(const CanSM_ConfigType* ConfigPtr)
         CanSM_TransceiverMode[i] = CANTRCV_TRCVMODE_NORMAL;
         CanSM_BusOffCounter[i] = 0u;
         CanSM_BusOffTimer[i] = 0u;
+        CanSM_WakeupState[i]  = CANSM_WAKEUP_NOT_DETECTED;
     }
 
     CanSM_Initialized = TRUE;
@@ -358,7 +364,25 @@ void CanSM_TransceiverModeIndication(
         CanIf_SetControllerMode(controllerId, CANIF_CS_STOPPED);
         CanIf_SetPduMode(controllerId, CANIF_OFFLINE);
         CanSM_NetworkState[network] = CANSM_STATE_NO_COMMUNICATION;
+        /* Transceiver leaving NORMAL == entering sleep/standby. Re-arm the
+         * wakeup latch so the next NORMAL transition can drive COM
+         * restart exactly once. */
+        CanSM_WakeupState[network]  = CANSM_WAKEUP_NOT_DETECTED;
         CanSM_NotifyState(network, CANSM_STATE_NO_COMMUNICATION);
+    } else if (CanSM_WakeupState[network] == CANSM_WAKEUP_DETECTED) {
+        /* Phase 5c: transceiver back to NORMAL after a latched wakeup.
+         * Drive the network into FULL_COMMUNICATION and notify ComM/BswM —
+         * this is the async complement to CanSM_RequestComMode so the
+         * wakeup path doesn't rely on a polled caller to restart the bus.
+         * The wakeup is marked CONSUMED so the transition happens exactly
+         * once per sleep/wake cycle (SWS_CanSM_00328 idempotency). */
+        uint8 controllerId = CanSM_GetControllerId(network);
+        CanIf_SetControllerMode(controllerId, CANIF_CS_STARTED);
+        CanIf_SetPduMode(controllerId, CANIF_ONLINE);
+        CanSM_NetworkState[network] = CANSM_STATE_FULL_COMMUNICATION;
+        CanSM_RequestedMode[network] = COMM_FULL_COMMUNICATION;
+        CanSM_WakeupState[network]   = CANSM_WAKEUP_CONSUMED;
+        CanSM_NotifyState(network, CANSM_STATE_FULL_COMMUNICATION);
     }
 }
 
@@ -374,6 +398,34 @@ Std_ReturnType CanSM_CheckWakeup(NetworkHandleType network)
         return E_NOT_OK;
     }
 
-    return CanTrcv_CheckWakeup((uint8)network);
+    /* Phase 5c: cache a detected wakeup so the next NORMAL
+     * TransceiverModeIndication can drive the FULL_COMMUNICATION transition
+     * without waiting for another poller. CanTrcv_CheckWakeup polls the
+     * underlying transceiver and returns E_OK on the rising edge. */
+    const Std_ReturnType trcvRet = CanTrcv_CheckWakeup((uint8)network);
+    if (trcvRet == E_OK && CanSM_WakeupState[network] == CANSM_WAKEUP_NOT_DETECTED) {
+        CanSM_WakeupState[network] = CANSM_WAKEUP_DETECTED;
+    }
+    return trcvRet;
+}
+
+/* SWS_CanSM R24-11 companion for async wakeup sources (EcuM wakeup ISR,
+ * CanTrcv notification). Latches DETECTED so the next NORMAL transceiver
+ * indication can drive the COM restart. Returning E_NOT_OK keeps the caller
+ * honest about invalid network IDs — they may be wired from an ISR. */
+Std_ReturnType CanSM_WakeupIndication(NetworkHandleType network)
+{
+    if (CanSM_Initialized == FALSE) {
+        Det_ReportError(CANSM_MODULE_ID, 0u, CANSM_CHECK_WAKEUP_API_ID, CANSM_E_UNINIT);
+        return E_NOT_OK;
+    }
+    if (network >= CanSM_GetNetworkCount()) {
+        Det_ReportError(CANSM_MODULE_ID, 0u, CANSM_CHECK_WAKEUP_API_ID, CANSM_E_PARAM_NETWORK);
+        return E_NOT_OK;
+    }
+    if (CanSM_WakeupState[network] != CANSM_WAKEUP_CONSUMED) {
+        CanSM_WakeupState[network] = CANSM_WAKEUP_DETECTED;
+    }
+    return E_OK;
 }
 
