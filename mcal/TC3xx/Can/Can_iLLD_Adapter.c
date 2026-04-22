@@ -535,11 +535,20 @@ void Can_EnableControllerInterrupt(uint8 ControllerId)
 {
     if (ControllerId >= CAN_ILLD_MAX_CONTROLLERS) { return; }
     Can_iLLD_ControllerType *st = &Can_iLLD_Ctrl[ControllerId];
+    /* Restore on a REAL 1→0 nest transition only. Guarding the restore
+     * on the pre-decrement value (> 0u) avoids the two misuse cases:
+     *   - Unmatched Enable at cold boot: savedIE = 0 (BSS init), so
+     *     blindly writing IE = 0 would silence the IE mask that
+     *     IfxCan_Can_initNode just set up. No-op instead.
+     *   - Unmatched Enable after warm re-init: Can_Init zeroes savedIE
+     *     explicitly (defence-in-depth), same hazard. No-op instead.
+     * AUTOSAR SWS does not prescribe behaviour on mismatched nesting;
+     * silent no-op is the safer contract. */
     if (st->intDisableNest > 0u) {
         st->intDisableNest--;
-    }
-    if (st->intDisableNest == 0u) {
-        st->node.node->IE.U = st->savedIE;
+        if (st->intDisableNest == 0u) {
+            st->node.node->IE.U = st->savedIE;
+        }
     }
 }
 
