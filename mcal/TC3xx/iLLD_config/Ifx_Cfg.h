@@ -22,13 +22,23 @@
 
 /* -------------------------------------------------------------------------
  * Configuration consumed by IfxScu_cfg.h
- * ------------------------------------------------------------------------- */
-#define IFX_CFG_SCU_XTAL_FREQUENCY      (20000000)  /* 20 MHz XT1 */
-
-/* Leave IFX_CFG_SCU_PLL_FREQUENCY undefined so iLLD picks its default
- * (300 MHz). That default lines up with Mcu_iLLD_Adapter.c
- * (MCU_ILLD_PLL_FREQ_HZ = 300 MHz). If the clock plan ever diverges,
- * define the override here AND update Mcu_iLLD_Adapter.c in lockstep. */
+ * -------------------------------------------------------------------------
+ * These three frequencies select the iLLD SCU default clock plan in
+ * _Impl/IfxScu_cfg_TC37xED.h. For the TriBoard they must be
+ *   XTAL = 20 MHz, PLL = 300 MHz, PLL1 = 320 MHz, PLL2 = 200 MHz,
+ * which expands to the CCUCON register plan
+ *   fCPU0 = 300 MHz, fSPB = 75 MHz, fCAN = 80 MHz
+ * (derivation in _Impl/IfxScu_cfg_TC37xED.h lines ~880-960).
+ *
+ * Mcu_iLLD_Adapter.c's Mcu_InitClock validates that the ARXML-declared
+ * clock plan matches MCU_ILLD_{PLL,SPB,CAN}_FREQ_HZ and fails closed on
+ * mismatch — changing any frequency here without updating the adapter
+ * constants AND re-running CAN_TS_001 bit-timing verification is
+ * incorrect. Non-default plans land with Phase 7 custom-CCUCON work. */
+#define IFX_CFG_SCU_XTAL_FREQUENCY      (20000000)   /* 20 MHz XT1 oscillator */
+#define IFX_CFG_SCU_PLL_FREQUENCY       (300000000)  /* fPLL   */
+#define IFX_CFG_SCU_PLL1_FREQUENCY      (320000000)  /* fPLL1  */
+#define IFX_CFG_SCU_PLL2_FREQUENCY      (200000000)  /* fPLL2  */
 
 /* -------------------------------------------------------------------------
  * Trap / startup hooks left at iLLD defaults

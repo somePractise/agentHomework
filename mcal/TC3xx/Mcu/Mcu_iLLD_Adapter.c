@@ -102,42 +102,54 @@ Std_ReturnType Mcu_InitClock(Mcu_ClockType ClockSetting)
     const Mcu_ClockSettingConfigType *cs =
         &Mcu_ConfigPtr->ClockSettingConfig[ClockSetting];
 
+    /* ---- Safety-gate: validate the ARXML-declared clock plan matches what
+     * the iLLD default will actually deliver on this hardware.
+     *
+     * iLLD V1.21.0 removed the pre-V1.21.0 "friendly" fields
+     * (.sysPll.{xtalFrequency, pllInputClkSrc, nDivider, pDivider, k2Divider},
+     * .cpuFrequency[], .spbFrequency) and now exposes CCUCON0..CCUCON8 as
+     * raw register-word configuration. Building that raw word for an
+     * arbitrary integrator-chosen plan is non-trivial and safety-relevant
+     * (CAN bit timing derives from fCAN — CAN_TS_001).
+     *
+     * For the TC37xED with a 20 MHz XTAL, iLLD's default IfxScuCcu_Config
+     * (via IFXSCU_CFG_PLL_FREQUENCY=300M default + PLL1=320M + PLL2=200M)
+     * already programs:
+     *   fCPU0 = 300 MHz   (CCUCON6.CPU0DIV = 0)
+     *   fSRI  = 300 MHz   (CCUCON0.SRIDIV = 1)
+     *   fSPB  =  75 MHz   (CCUCON0.SPBDIV = 3 → divide-by-4)
+     *   fCAN  =  80 MHz   (CCUCON1.MCANDIV + CLKSELMCAN selecting fPLL1/4)
+     * That IS the TC377 clock plan this project targets, so we consume
+     * the iLLD default — see iLLD/TC3xx/Tricore/_Impl/IfxScu_cfg_TC37xED.h
+     * for the full divider derivation.
+     *
+     * To stay safe against a mismatched Mcu.arxml (e.g. an integrator
+     * asking for fPLL=200 MHz which the default would NOT deliver) we
+     * fail closed here instead of silently running at iLLD defaults.
+     * Custom clock plans (low-power modes, non-20 MHz boards) are Phase
+     * 7 work that will add real CCUCON programming; this gate catches
+     * the wrong-plan-silently-running case until then. */
+    if ((cs->PllFreqHz     != MCU_ILLD_PLL_FREQ_HZ)  ||
+        (cs->PeriphClockHz != MCU_ILLD_SPB_FREQ_HZ)  ||
+        (cs->CanClockHz    != MCU_ILLD_CAN_FREQ_HZ))
+    {
+        Det_ReportError(MCU_MODULE_ID, 0u, MCU_INIT_CLOCK_API_ID,
+                        MCU_E_PARAM_CLOCK);
+        return E_NOT_OK;
+    }
+
     /* ---- Populate iLLD CCU configuration (no hardware touched) ---------
-     * iLLD V1.21.0: IfxScuCcu_initConfig is a pure helper — it fills
-     * IfxScuCcu_Config with default field values and performs zero SCU/PLL
-     * register writes. Hardware is only touched by IfxScuCcu_init (called
-     * from Mcu_DistributePllClock). */
+     * IfxScuCcu_initConfig is a pure helper — fills the struct with the
+     * TC37xED default plan documented above, performs zero SCU register
+     * writes. Hardware is only touched by IfxScuCcu_init, called from
+     * Mcu_DistributePllClock. */
     IfxScuCcu_initConfig(&Mcu_iLLD_CcuCfg);
 
-    /* TODO(1.5b-clock-plan): V1.21.0 restructured IfxScuCcu_Config beyond a
-     * simple field rename. The pre-V1.21.0 friendly-field interface
-     * (.sysPll.{xtalFrequency, pllInputClkSrc, nDivider, pDivider, k2Divider},
-     * .cpuFrequency[], .spbFrequency) is GONE. V1.21.0 exposes the raw
-     * register layout instead:
-     *   .pllInitialStepConfig  (PllsParameterConfig + waitTime)
-     *   .sysPllThrottleConfig  (PllStepConfig array)
-     *   .clockDistribution     (ccucon0..ccucon11 per device variant)
-     *   .flashFconWaitStateConfig
-     *   .modulationConfig
-     *
-     * Re-deriving the fPLL=300 / fSPB=75 / fCAN=80 MHz clock plan in terms
-     * of CCUCON0..CCUCON8 register fields is a safety-relevant exercise
-     * (changing the CAN clock divider changes bit-timing and invalidates
-     * CAN_TS_001). It needs the TC37xED User Manual + an oscilloscope +
-     * a fresh cross-check against Can_Cfg.c — this is Phase 5f, not
-     * Phase 1.5b bring-up.
-     *
-     * Until Phase 5f lands, Mcu_DistributePllClock will run iLLD's default
-     * TC37xED clock plan (also 300/75/80 MHz on a TriBoard with a 20 MHz
-     * XTAL — confirm on hardware). The failure mode if the iLLD default
-     * differs is a Dem PLL-not-lock event raised via the existing hook. */
-    (void)MCU_ILLD_CRYSTAL_HZ;  /* retained for the upcoming 5f rewrite */
-    (void)cs->PllFreqHz;
-    (void)cs->PeriphClockHz;
-
-    /* CAN clock: recorded for Mcu_GetCanClockFrequency(). Integrators can
-     * still control CANDIV via the generated Mcu_Cfg; the value tracked
-     * here drives CAN bit-timing derivation in the CAN adapter. */
+    /* CAN clock snapshot for Mcu_GetCanClockFrequency. The CAN adapter
+     * uses this value to derive NBTP/DBTP for the target baudrate, so
+     * the snapshot MUST match what the SCU actually delivers after
+     * Mcu_DistributePllClock succeeds. The safety-gate above guarantees
+     * cs->CanClockHz == MCU_ILLD_CAN_FREQ_HZ (80 MHz). */
     Mcu_CanClockHz      = cs->CanClockHz;
     Mcu_ActiveClock     = ClockSetting;
     Mcu_ClockConfigured = TRUE;
