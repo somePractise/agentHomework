@@ -37,21 +37,27 @@ A complete AUTOSAR MCAL SWS-compliant implementation for the Infineon TC3xx micr
 ```
 mcal/TC3xx/
 ├── Can/
-│   ├── Can.h              # Public API
-│   ├── Can.c              # Implementation
-│   ├── Can_Reg.h          # Register definitions
-│   ├── Can_Cfg.h          # Configuration
-│   └── Can_Utils.c        # Helper functions
+│   ├── Can_iLLD_Adapter.h  # AUTOSAR R24-11 → iLLD M_CAN binding
+│   └── Can_iLLD_Adapter.c
 ├── Port/
-│   ├── Port.h             # Public API
-│   ├── Port.c             # Implementation
-│   ├── Port_Reg.h         # Register definitions
-│   └── Port_Cfg.h         # Configuration
+│   ├── Port.h              # Public API
+│   ├── Port.c              # Implementation
+│   └── Port_Reg.h          # Host-test register shim
+├── Adc/
+│   ├── Adc.c
+│   └── Adc_Reg.h           # Host-test register shim
+├── Pwm/
+│   ├── Pwm.c
+│   └── Pwm_Reg.h           # Host-test register shim
+├── Dio/
+│   ├── Dio.c
+│   └── Dio.h
 └── Mcu/
-    ├── Mcu.h               # Public API
-    ├── Mcu.c               # Implementation
-    ├── Mcu_Reg.h           # Register definitions
-    └── Mcu_Cfg.h           # Configuration
+    └── Mcu_iLLD_Adapter.c  # AUTOSAR R24-11 → iLLD SCU/CCU binding
+
+Generated per-ECU configuration (Can_Cfg.h, Mcu_Cfg.h, …) is
+emitted into `generated/<Module>/` by `tools/generate_config.py`.
+Canonical R24-11 type definitions live in `mcal/include/*_Arch.h`.
 ```
 
 ## Integration with BSW Layer
@@ -96,10 +102,10 @@ All register definitions are based on the TC3xx family register map:
 
 ### Base Addresses
 
-Base addresses are defined for TC397. For other TC3xx variants, update the base addresses in:
-- `Can_Reg.h`: `CAN0_BASE_ADDRESS`, `CAN1_BASE_ADDRESS`
+Can/Mcu base addresses come from the iLLD SFR headers at build time, not from repo-local constants. The remaining host-test register shims carry base addresses only to be rebound onto host-side backing storage in `MCAL_HOST_TEST` mode:
 - `Port_Reg.h`: `PORT0_BASE_ADDRESS`, `PORT_PORT_SIZE`
-- `Mcu_Reg.h`: `SCU_BASE_ADDRESS`
+- `Adc_Reg.h`: `VADC_BASE_ADDRESS`
+- `Pwm_Reg.h`: `GTM_BASE_ADDRESS`
 
 ## Configuration
 

@@ -14,13 +14,11 @@
 - Dependencies: see include statements in mcal/TC3xx/Can/Can.c
 
 ## Implementation Evidence (SWE.4)
-- mcal/TC3xx/Can/Can.c
-- mcal/TC3xx/Can/Can.h
-- mcal/TC3xx/Can/Can_Cfg.c
-- mcal/TC3xx/Can/Can_Cfg.h
-- mcal/TC3xx/Can/Can_Reg.h
-- mcal/TC3xx/Can/Can_Utils.c
-- mcal/TC3xx/Can/Can_Utils.h
+- mcal/TC3xx/Can/Can_iLLD_Adapter.h
+- mcal/TC3xx/Can/Can_iLLD_Adapter.c
+- mcal/include/Can_Arch.h
+- generated/Can/Can_Cfg.h
+- generated/Can/Can_Cfg.c
 
 ## Unit Test Evidence (SWE.5)
 - tests/unit/test_canif.c

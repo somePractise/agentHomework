@@ -20,17 +20,26 @@ CI gaps). What remains below is real and not fixed yet.
 
 ---
 
-## Dragon #1 — CAN MCAL targets wrong silicon (CRITICAL)
+## Dragon #1 — MCAL TC377 hardware correctness is unverified (CRITICAL)
 
-`mcal/TC3xx/Can/Can_Reg.h` maps base address `0xF0000000` with registers NCR/NSR/NBTR/MOAR/MOFCR.
-This is the **TC27x MultiCAN** IP. The HITEX TriBoard has a **TC377**, which uses the Bosch M_CAN IP
-at `0xF0200000` with completely different registers (CCCR/NBTP/DBTP/RXF0C/TXBC).
+The legacy in-house CAN MCAL (`mcal/TC3xx/Can/Can.c` + `Can_Reg.h`) targeted the **TC27x MultiCAN**
+IP at `0xF0000000` (NCR/NSR/NBTR/MOAR/MOFCR). That was the wrong silicon for the HITEX TriBoard's
+**TC377** (Bosch M_CAN at `0xF0200000`, registers CCCR/NBTP/DBTP/RXF0C/TXBC).
 
-The CAN driver will not initialize, transmit, or receive on real hardware.
-Every other MCAL driver (Port, Mcu, Adc, Pwm, Dma) has not been deeply audited for TC377 correctness.
+Per ADR-001 the stack migrated to the Infineon iLLD hybrid: `mcal/TC3xx/Can/Can_iLLD_Adapter.c`
+implements the R24-11 Can API on top of the iLLD M_CAN driver. The TC27x skeleton and its
+`Can_Reg.h` were removed in Phase 4a + Phase 5 cleanup. CAN base addresses now come from iLLD
+SFR headers at build time, not from repo-local constants.
 
-Decision on fix strategy is captured in ADR-001 (iLLD integration vs in-house M_CAN rewrite).
-Do not start any integration work against the existing CAN MCAL.
+What is still NOT proven:
+- The iLLD adapter has never been cross-compiled for TriCore on this PC
+  (Phase 1.5b blocked on HighTec install — see `docs/TARGET_VERIFICATION_CHECKLIST.md`).
+- No step in `TARGET_VERIFICATION_CHECKLIST.md` past Phase 1.5a has been executed on real TC377
+  hardware. Steps 1–10 (cross-compile through CAN FD loopback + bus-off recovery) are all unrun.
+- Port, Mcu, Adc, Pwm, Dma adapters have not been audited end-to-end against the TC377 User Manual.
+
+Do not claim "runs on TC377" on the basis of the host-mock build. Host tests prove API wiring
+and logic, not silicon behavior.
 
 ---
 
