@@ -13,6 +13,18 @@
 #include "CanTrcv_Cfg.h"
 #include "PduR.h"
 
+/* Static assertions — catch silent spec drift if Can_ControllerStateType and
+ * CanIf_ControllerModeType numeric encodings ever diverge. These are zero
+ * runtime cost and they gate compilation, not runtime. */
+_Static_assert(CAN_CS_UNINIT  == (Can_ControllerStateType)CANIF_CS_UNINIT,
+               "CAN_CS_UNINIT must equal CANIF_CS_UNINIT for mode mapping");
+_Static_assert(CAN_CS_STOPPED == (Can_ControllerStateType)CANIF_CS_STOPPED,
+               "CAN_CS_STOPPED must equal CANIF_CS_STOPPED for mode mapping");
+_Static_assert(CAN_CS_STARTED == (Can_ControllerStateType)CANIF_CS_STARTED,
+               "CAN_CS_STARTED must equal CANIF_CS_STARTED for mode mapping");
+_Static_assert(CAN_CS_SLEEP   == (Can_ControllerStateType)CANIF_CS_SLEEP,
+               "CAN_CS_SLEEP must equal CANIF_CS_SLEEP for mode mapping");
+
 static boolean CanIf_Initialized = FALSE;
 static CanIf_ControllerModeType CanIf_ControllerMode[CANIF_MAX_CONTROLLERS];
 static CanIf_PduModeType CanIf_PduMode[CANIF_MAX_CONTROLLERS];
@@ -96,12 +108,8 @@ void CanIf_Init(const CanIf_ConfigType* ConfigPtr)
         CanIf_DynamicTxIdValid[i] = 0u;
     }
 
-    Can_RegisterCallbacks(
-        CanIf_RxIndication,
-        CanIf_TxConfirmation,
-        CanIf_ControllerBusOff,
-        CanIf_ControllerModeIndication
-    );
+    /* R24-11: CanIf_* callbacks are linked directly by the CAN driver via
+     * Can_Cbk.h — no runtime registration needed. */
 
     CanIf_Initialized = TRUE;
 }
@@ -252,17 +260,18 @@ void CanIf_MainFunction(void)
     }
 }
 
+/* R24-11 SWS_CANIF_00006:
+ *   void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
+ * Mailbox carries addressing metadata (CanId, Hoh, ControllerId); PduInfoPtr
+ * carries the received payload. The driver copies/forwards before returning. */
 void CanIf_RxIndication(
-    uint8 Hth,
-    const Can_HwType* Mailbox
+    const Can_HwType* Mailbox,
+    const PduInfoType* PduInfoPtr
 )
 {
     const CanIf_PduConfigType* cfg;
-    PduInfoType pduInfo;
 
-    (void)Hth;
-
-    if (Mailbox == NULL_PTR) {
+    if (Mailbox == NULL_PTR || PduInfoPtr == NULL_PTR) {
         Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_RXINDICATION_API_ID, CANIF_E_PARAM_POINTER);
         return;
     }
@@ -271,7 +280,7 @@ void CanIf_RxIndication(
         return;
     }
 
-    if (Mailbox->length > CANIF_MAX_CAN_DLC) {
+    if (PduInfoPtr->SduLength > CANIF_MAX_CAN_DLC) {
         Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_RXINDICATION_API_ID, CANIF_E_PARAM_LENGTH);
         return;
     }
@@ -281,20 +290,19 @@ void CanIf_RxIndication(
         return;
     }
 
-    if (CanIf_PduMode[Mailbox->ControllerId] == CANIF_OFFLINE || CanIf_PduMode[Mailbox->ControllerId] == CANIF_RX_OFFLINE) {
+    if (CanIf_PduMode[Mailbox->ControllerId] == CANIF_OFFLINE ||
+        CanIf_PduMode[Mailbox->ControllerId] == CANIF_RX_OFFLINE) {
         return;
     }
 
-    cfg = CanIf_FindPduByCanId(Mailbox->CanId, Hth, FALSE);
+    /* HRH lookup uses the Mailbox->Hoh field (R24-11) rather than a separate
+     * Hth parameter (the old pre-R24-11 signature). */
+    cfg = CanIf_FindPduByCanId(Mailbox->CanId, Mailbox->Hoh, FALSE);
     if (cfg == NULL_PTR) {
         return;
     }
 
-    pduInfo.SduDataPtr = (uint8*)Mailbox->sdu;
-    pduInfo.SduLength = Mailbox->length;
-    pduInfo.MetaDataPtr = NULL_PTR;
-
-    PduR_CanIfRxIndication(cfg->PduId, &pduInfo);
+    PduR_CanIfRxIndication(cfg->PduId, PduInfoPtr);
 }
 
 void CanIf_TxConfirmation(PduIdType CanTxPduId)
@@ -315,20 +323,51 @@ void CanIf_ControllerBusOff(uint8 ControllerId)
     CanSM_ControllerBusOff(ControllerId);
 }
 
+/* R24-11 SWS_CANIF_00699:
+ *   void CanIf_ControllerModeIndication(uint8 ControllerId,
+ *                                       Can_ControllerStateType ControllerMode)
+ * The parameter type is Can_ControllerStateType (from the CAN driver) — CanIf
+ * maps it onto its own CanIf_ControllerModeType before storing state and
+ * forwarding to CanSM. A switch is used (rather than a cast) so the spec
+ * numeric alignment never becomes a silent dependency — the _Static_assert
+ * block below forces a compile break if it ever drifts.
+ *
+ * SWS_CANIF_00702: if ControllerMode is not one of the four defined values,
+ * CanIf must raise CANIF_E_PARAM_CTRLMODE via DET and SHALL NOT forward the
+ * call to CanSM. */
 void CanIf_ControllerModeIndication(
     uint8 ControllerId,
-    CanIf_ControllerModeType ControllerMode
+    Can_ControllerStateType ControllerMode
 )
 {
+    CanIf_ControllerModeType canIfMode;
+
     if (CanIf_Initialized == FALSE) {
         return;
     }
 
-    if (ControllerId < CANIF_MAX_CONTROLLERS) {
-        CanIf_ControllerMode[ControllerId] = ControllerMode;
+    if (ControllerId >= CANIF_MAX_CONTROLLERS) {
+        Det_ReportError(CANIF_MODULE_ID, 0u,
+                        CANIF_CONTROLLERMODEINDICATION_API_ID,
+                        CANIF_E_PARAM_CONTROLLER);
+        return;
     }
 
-    CanSM_ControllerModeIndication(ControllerId, ControllerMode);
+    switch (ControllerMode) {
+        case CAN_CS_UNINIT:  canIfMode = CANIF_CS_UNINIT;  break;
+        case CAN_CS_STOPPED: canIfMode = CANIF_CS_STOPPED; break;
+        case CAN_CS_STARTED: canIfMode = CANIF_CS_STARTED; break;
+        case CAN_CS_SLEEP:   canIfMode = CANIF_CS_SLEEP;   break;
+        default:
+            /* SWS_CANIF_00702 — DET + suppress CanSM notification */
+            Det_ReportError(CANIF_MODULE_ID, 0u,
+                            CANIF_CONTROLLERMODEINDICATION_API_ID,
+                            CANIF_E_PARAM_CTRLMODE);
+            return;
+    }
+
+    CanIf_ControllerMode[ControllerId] = canIfMode;
+    CanSM_ControllerModeIndication(ControllerId, canIfMode);
 }
 
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType PduMode)

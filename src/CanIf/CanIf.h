@@ -11,7 +11,7 @@
 #include "Std_Types.h"
 #include "CanIf_Types.h"
 #include "PduR_Types.h"
-#include "Can.h"
+#include "Can_Cbk.h"          /* R24-11 callback seam: brings Can_Arch.h types */
 #include "CanTrcv_Types.h"
 
 /* Module Version Information */
@@ -46,6 +46,7 @@
 #define CANIF_E_PARAM_LPDU        0x05u
 #define CANIF_E_PARAM_LENGTH      0x06u
 #define CANIF_E_PARAM_TRCV        0x07u
+#define CANIF_E_PARAM_CTRLMODE    0x09u  /* SWS_CANIF_00702 — unknown controller mode */
 
 /* CAN DLC limit (classic 0-8, FD up to 64) */
 #define CANIF_MAX_CAN_DLC         64u
@@ -160,49 +161,9 @@ Std_ReturnType CanIf_CheckWakeup(uint8 TransceiverId);
  */
 void CanIf_MainFunction(void);
 
-/**
- * @brief CAN reception indication (called by Can driver)
- * @param Hth Hardware transmit handle
- * @param Mailbox Pointer to CAN mailbox
- * @details SWS Requirement: CanIf_RxIndication
- * @todo Implement reception handling
- * @todo Route to PduR
- */
-void CanIf_RxIndication(
-    uint8 Hth,
-    const Can_HwType* Mailbox
-);
-
-/**
- * @brief CAN transmission confirmation (called by Can driver)
- * @param CanTxPduId CAN PDU identifier
- * @details SWS Requirement: CanIf_TxConfirmation
- * @todo Implement transmission confirmation
- * @todo Route to PduR
- */
-void CanIf_TxConfirmation(PduIdType CanTxPduId);
-
-/**
- * @brief Controller bus-off indication (called by Can driver)
- * @param ControllerId Controller identifier
- * @details SWS Requirement: CanIf_ControllerBusOff
- * @todo Implement bus-off handling
- * @todo Report to CanSM
- */
-void CanIf_ControllerBusOff(uint8 ControllerId);
-
-/**
- * @brief Controller mode indication (called by Can driver)
- * @param ControllerId Controller identifier
- * @param ControllerMode Controller mode
- * @details SWS Requirement: CanIf_ControllerModeIndication
- * @todo Implement mode indication handling
- * @todo Report to CanSM
- */
-void CanIf_ControllerModeIndication(
-    uint8 ControllerId,
-    CanIf_ControllerModeType ControllerMode
-);
+/* The four CAN-driver-invoked callbacks (CanIf_RxIndication, CanIf_TxConfirmation,
+ * CanIf_ControllerBusOff, CanIf_ControllerModeIndication) are declared in
+ * Can_Cbk.h with the R24-11 SWS_CANIF signatures. Don't re-declare here. */
 
 #endif /* CANIF_H */
 

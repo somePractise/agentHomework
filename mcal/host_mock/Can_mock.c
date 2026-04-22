@@ -18,3 +18,5 @@ void           Can_MainFunction_Write(void)                                     
 void           Can_MainFunction_BusOff(void)                                        { }
 void           Can_MainFunction_Mode(void)                                          { }
 void           Can_IsrHandler(uint8 id)                                             { (void)id; }
+/* R24-11: Can_RegisterCallbacks removed — upper-layer callbacks are linked
+ * directly via Can_Cbk.h (no runtime registration in host mock either). */

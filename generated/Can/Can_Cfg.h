@@ -8,7 +8,10 @@
 #define CAN_CFG_H
 
 #include "Std_Types.h"
-#include "Can.h"
+/* R24-11: Can_ConfigType comes from the MCAL seam (Can_Arch.h), not the
+ * pre-R24-11 Can.h. The generated Can_Cfg.c initializer uses the nested
+ * Nominal/Data bit-timing layout from Can_Arch.h. */
+#include "Can_Arch.h"
 
 #define CAN_VENDOR_ID           0x01u
 #define CAN_MAX_CONTROLLERS     1u

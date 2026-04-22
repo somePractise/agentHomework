@@ -11,7 +11,8 @@
 #define SRC_CAN_CAN_BSW_H
 
 #include "Can.h"
-#include "Can_Cfg.h"
+/* Can_Cfg.h deliberately NOT included: it pulls in Can_Arch.h (R24-11 types)
+ * which conflicts with the legacy Can.h types used by this skeleton BSW. */
 
 #ifdef __cplusplus
 extern "C" {

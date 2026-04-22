@@ -1,6 +1,8 @@
 #include "test_framework.h"
 #include "Can_Bsw.h"
-#include "Can_Cfg.h"
+/* Can_Cfg.h omitted: after the R24-11 migration it pulls Can_Arch.h which
+ * conflicts with the legacy Can.h types brought in by Can_Bsw.h.
+ * These skeleton BSW tests don't need Can_Config. */
 
 static void test_Can_BSW_InitRejectsNull(void)
 {

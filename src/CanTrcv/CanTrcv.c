@@ -7,7 +7,11 @@
 
 #include "CanTrcv.h"
 #include "CanTrcv_Cfg.h"
-#include "Can.h"
+/* CanTrcv only uses Can_CheckWakeup — which is declared identically in the
+ * legacy Can.h and the R24-11 Can_Arch.h. Switched to Can_Arch.h so this TU
+ * stays free of the legacy Can_HwType / Can_ConfigType definitions, which
+ * would collide with Can_Arch.h pulled in by CanSM -> CanIf_Types -> ...  */
+#include "Can_Arch.h"
 #include "CanSM.h"
 #include "Det.h"
 #include "EcuM.h"

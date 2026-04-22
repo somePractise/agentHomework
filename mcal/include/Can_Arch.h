@@ -76,16 +76,13 @@ typedef uint8 Can_ErrorStateType;
 /* ---- hardware object handle ---------------------------------------------- */
 typedef uint8 Can_HwHandleType;
 
-/* ---- HW mailbox descriptor (passed to CanIf_RxIndication) ---------------- */
+/* ---- HW mailbox descriptor (passed to CanIf_RxIndication) ----------------
+ * R24-11 SWS_Can_91021: mailbox carries only CanId + Hoh + ControllerId.
+ * Payload travels in the second parameter (PduInfoType). See Can_Cbk.h. */
 typedef struct {
     uint32            CanId;        /* CAN identifier (11- or 29-bit) */
-    Can_HwHandleType  Hoh;          /* hardware object handle */
+    Can_HwHandleType  Hoh;          /* hardware object handle (HRH for Rx) */
     uint8             ControllerId; /* controller index */
-    /* FIXME: legacy fields kept for ABI compat with current CanIf.c which has
-     * a pre-R24-11 CanIf_RxIndication(uint8 Hth, const Can_HwType*) signature.
-     * Remove when CanIf adopts R24-11: CanIf_RxIndication(const Can_HwType*, const PduInfoType*). */
-    uint8             length;       /* payload length (0–64) */
-    const uint8      *sdu;          /* payload pointer */
 } Can_HwType;
 
 /* ---- PDU passed to Can_Write --------------------------------------------- */
@@ -123,6 +120,10 @@ typedef struct {
 
 /* =========================================================================
  * API function declarations
+ *
+ * Upper-layer notification callbacks are declared in Can_Cbk.h and invoked
+ * directly by name from the CAN driver (R24-11 direct linkage; no runtime
+ * callback registration).
  * ========================================================================= */
 
 void Can_Init(const Can_ConfigType *ConfigPtr);

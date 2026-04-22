@@ -20,11 +20,66 @@ physical hardware, observed expected output.
 - [ ] iLLD license terms verified and recorded in `docs/THIRD_PARTY_LICENSES.md`
 - [ ] ADR-001 status is ACCEPTED (Codex + Grok both cleared)
 - [ ] ADR-002 (toolchain) status is ACCEPTED
+- [ ] CMake ≥ 3.15 installed and on PATH (verify with `cmake --version`)
 - [ ] HighTec GCC for TriCore (or Tasking ctc) installed and on PATH, version recorded
 - [ ] HITEX TriBoard powered, USB-to-JTAG (Infineon DAP or Segger J-Link) connected
 - [ ] Debugger/flash tool version recorded (e.g. Segger J-Link V7.x, UDE V5.x)
 - [ ] Oscilloscope or CANalyzer/PCAN with CAN DB available for CAN frame verification
 - [ ] DC bench supply (5V, 500mA minimum) or USB-powered TriBoard, voltage confirmed
+
+---
+
+## Phase 1.5 smoke tests (run BEFORE Step 1 — cheap early gate)
+
+These two smoke tests catch build-system and compile-time regressions without
+requiring target hardware. Run after every Phase-level change. Phase 3 wires
+the Can_Cbk.h seam + Mcu_InitClock/DistributePllClock split + iLLD_ROOT
+fail-fast — all three must leave these smoke tests green.
+
+### 1.5a: Host-mock build (DISABLE_TARGET_MCAL=ON)
+
+Verifies the BSW + host-mock MCAL still compile together without iLLD. Must
+pass with 0 errors before any target-mode build is attempted.
+
+**Command:**
+```
+cmake -B build -DDISABLE_TARGET_MCAL=ON
+cmake --build build
+```
+
+**Status as of Phase 3 landing (2026-04-22):**
+
+| Field | Value |
+|---|---|
+| cmake available on PATH | **NO** — blocks this smoke test |
+| tricore-elf-gcc available on PATH | **NO** — blocks 1.5b |
+| 1.5a result | **BLOCKED — install CMake per pre-conditions** |
+| Action required | `winget install Kitware.CMake` (or equivalent), then re-run |
+
+### 1.5b: TriCore cross-compile (DISABLE_TARGET_MCAL=OFF, iLLD_ROOT set)
+
+Verifies the iLLD adapter compiles cleanly for TriCore. Goes hand-in-hand
+with the FATAL_ERROR guard added in Phase 3 (`CMakeLists.txt`): missing
+`iLLD_ROOT` must now fail at configure time rather than deep in compile.
+
+**Command:**
+```
+cmake -B build_tc377 \
+      -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-tricore-hightec.cmake \
+      -DDISABLE_TARGET_MCAL=OFF \
+      -DiLLD_ROOT=<path-to-iLLD-V1.21.0>
+cmake --build build_tc377 2>&1 | tee build_tc377.log
+```
+
+| Field | Value |
+|---|---|
+| Date | |
+| HighTec GCC version | |
+| iLLD version | |
+| Exit code | |
+| Warning count | |
+| ELF confirmed TriCore (`file app.elf`) | |
+| Result (PASS/FAIL) | |
 
 ---
 

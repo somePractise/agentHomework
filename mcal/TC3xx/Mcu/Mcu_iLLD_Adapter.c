@@ -16,21 +16,39 @@
  * returned by Mcu_GetCanClockFrequency().
  */
 
+/* ---- Target clock plan (HITEX KIT_A2G_TC377_5V_TRB_S) -------------------
+ * These constants mirror the divider settings computed by iLLD IfxScuCcu_init.
+ * If the PLL plan changes, update both Mcu_Cfg.c (IfxScuCcu_Config) AND here. */
+#define MCU_ILLD_CRYSTAL_HZ         20000000UL   /* XT1 oscillator            */
+#define MCU_ILLD_PLL_FREQ_HZ       300000000UL   /* fPLL  (N=30, P=2, K2=1)  */
+#define MCU_ILLD_CPU0_FREQ_HZ      300000000UL   /* fCPU0 (K1=1)             */
+#define MCU_ILLD_SPB_FREQ_HZ        75000000UL   /* fSPB  (SPBDIV=4)         */
+#define MCU_ILLD_CAN_FREQ_HZ        80000000UL   /* fCAN  (CCUCON1.CANDIV=0) */
+
 /* ---- iLLD headers -------------------------------------------------------- */
 #include "IfxScuCcu.h"           /* Clock Control Unit init    */
 #include "IfxScu_reg.h"          /* SCU register direct access */
 
 /* ---- AUTOSAR / project headers ------------------------------------------- */
+#include <string.h>              /* memset — defensive zeroing of CcuCfg  */
 #include "Mcu_Arch.h"
 #include "Det.h"
 
 /* =========================================================================
  * Internal state
+ *
+ * Mcu_iLLD_CcuCfg is populated by Mcu_InitClock (pure configuration — no HW
+ * touched) and consumed by Mcu_DistributePllClock (applies configuration to
+ * hardware: starts PLL, waits lock, switches CPU clock from backup to PLL).
+ * The IfxScuCcu_Config struct stays static-private: it does not cross the
+ * Mcu_Arch.h seam (ADR-001 invariant).
  * ========================================================================= */
-static boolean                  Mcu_Initialized   = FALSE;
-static const Mcu_ConfigType    *Mcu_ConfigPtr      = NULL_PTR;
-static Mcu_ClockType            Mcu_ActiveClock    = 0u;
-static uint32                   Mcu_CanClockHz     = 0u;
+static boolean                  Mcu_Initialized     = FALSE; /* clock live (Mcu_DistributePllClock succeeded) */
+static boolean                  Mcu_ClockConfigured = FALSE; /* Mcu_InitClock succeeded — CcuCfg populated   */
+static const Mcu_ConfigType    *Mcu_ConfigPtr       = NULL_PTR;
+static Mcu_ClockType            Mcu_ActiveClock     = 0u;
+static uint32                   Mcu_CanClockHz      = 0u;
+static IfxScuCcu_Config         Mcu_iLLD_CcuCfg;
 
 /* =========================================================================
  * Mcu_Init
@@ -43,14 +61,31 @@ void Mcu_Init(const Mcu_ConfigType *ConfigPtr)
         Det_ReportError(MCU_MODULE_ID, 0u, MCU_INIT_API_ID, MCU_E_PARAM_POINTER);
         return;
     }
-    Mcu_ConfigPtr    = ConfigPtr;
-    Mcu_Initialized  = FALSE;   /* PLL not yet locked */
-    Mcu_CanClockHz   = 0u;
+    Mcu_ConfigPtr       = ConfigPtr;
+    Mcu_Initialized     = FALSE;    /* PLL not yet locked                  */
+    Mcu_ClockConfigured = FALSE;    /* no clock setting prepared yet       */
+    Mcu_CanClockHz      = 0u;
+    Mcu_ActiveClock     = 0u;
+    /* Defensive: wipe the cached CCU config so a subsequent Mcu_InitClock
+     * cannot accidentally inherit stale fields from a previous run. iLLD's
+     * IfxScuCcu_initConfig overwrites defaults regardless, but clearing here
+     * makes the two-phase state transition auditable for ISO 26262. */
+    (void)memset(&Mcu_iLLD_CcuCfg, 0, sizeof Mcu_iLLD_CcuCfg);
 }
 
 /* =========================================================================
- * Mcu_InitClock
- * Configures SCU PLL for the selected clock setting using iLLD IfxScuCcu.
+ * Mcu_InitClock  (SWS_Mcu_00250 / R24-11 SWS_Mcu_00129)
+ *
+ * Prepares the SCU PLL configuration for the selected clock setting.
+ * Does NOT switch the system clock — that is the exclusive responsibility
+ * of Mcu_DistributePllClock. This matches the AUTOSAR two-step sequence:
+ *   1. Mcu_InitClock          — prepare (registers may be written, PLL may
+ *                               be started, but backup clock still drives CPU)
+ *   2. Mcu_DistributePllClock — wait for PLL lock and switch CPU to PLL
+ *
+ * Rationale: callers (EcuM) must be able to run at backup clock for a
+ * bounded time window before the PLL is authoritative. Doing both in one
+ * call hides PLL-lock failures behind the API.
  * ========================================================================= */
 Std_ReturnType Mcu_InitClock(Mcu_ClockType ClockSetting)
 {
@@ -66,52 +101,70 @@ Std_ReturnType Mcu_InitClock(Mcu_ClockType ClockSetting)
     const Mcu_ClockSettingConfigType *cs =
         &Mcu_ConfigPtr->ClockSettingConfig[ClockSetting];
 
-    /* ---- Build iLLD CCU configuration ----------------------------------- */
-    IfxScuCcu_Config ccuCfg;
-    IfxScuCcu_initConfig(&ccuCfg);
+    /* ---- Populate iLLD CCU configuration (no hardware touched) ---------
+     * iLLD V1.21.0: IfxScuCcu_initConfig (IfxScuCcu.c) is a pure helper —
+     * it fills the IfxScuCcu_Config struct with default field values and
+     * performs zero SCU/PLL register writes. Hardware is only touched by
+     * IfxScuCcu_init, called from Mcu_DistributePllClock below. If iLLD
+     * is ever upgraded, re-check this invariant before accepting the upgrade. */
+    IfxScuCcu_initConfig(&Mcu_iLLD_CcuCfg);
 
     /* System PLL — target 300 MHz from 20 MHz crystal
      *   fVCO = fXT * N / P = 20 MHz * 30 / 2 = 300 MHz
      *   fPLL = fVCO / K2   = 300 MHz / 1 = 300 MHz
-     *
-     * iLLD uses (N-1), (P-1), (K-1) encoding internally.
-     * We set the target in Hz and let iLLD compute, or override if needed.
-     */
-    ccuCfg.sysPll.xtalFrequency  = 20000000u;         /* 20 MHz XT         */
-    ccuCfg.sysPll.pllInputClkSrc = IfxScuCcu_PllInputClockSelection_XT;
-    ccuCfg.sysPll.nDivider        = 30u - 1u;          /* N = 30            */
-    ccuCfg.sysPll.pDivider        = 2u - 1u;           /* P = 2             */
-    ccuCfg.sysPll.k2Divider       = 1u - 1u;           /* K2 = 1 → fPLL=300*/
+     * iLLD uses (N-1), (P-1), (K-1) encoding internally. */
+    Mcu_iLLD_CcuCfg.sysPll.xtalFrequency  = MCU_ILLD_CRYSTAL_HZ;
+    Mcu_iLLD_CcuCfg.sysPll.pllInputClkSrc = IfxScuCcu_PllInputClockSelection_XT;
+    Mcu_iLLD_CcuCfg.sysPll.nDivider       = 30u - 1u;           /* N = 30  */
+    Mcu_iLLD_CcuCfg.sysPll.pDivider       = 2u - 1u;            /* P = 2   */
+    Mcu_iLLD_CcuCfg.sysPll.k2Divider      = 1u - 1u;            /* K2 = 1  */
 
     /* CPU clock: fCPU = fPLL / K1 = 300 / 1 = 300 MHz */
-    ccuCfg.cpuFrequency[IfxCpu_ResourceCpu_0] = cs->PllFreqHz;
+    Mcu_iLLD_CcuCfg.cpuFrequency[IfxCpu_ResourceCpu_0] = cs->PllFreqHz;
 
     /* SPB (peripheral bus): CCUCON0.SPBDIV = 4 → fSPB = 300/4 = 75 MHz */
-    ccuCfg.spbFrequency = cs->PeriphClockHz;
+    Mcu_iLLD_CcuCfg.spbFrequency = cs->PeriphClockHz;
 
-    /* CAN clock: CCUCON1.CANDIV = 0 (use SPB clock tree)
-     * For 80 MHz CAN the integrator tunes CCUCON1 via the generated config.
-     * Record the configured value for Mcu_GetCanClockFrequency(). */
-    Mcu_CanClockHz  = cs->CanClockHz;
-    Mcu_ActiveClock = ClockSetting;
-
-    /* ---- Initialise the clock tree -------------------------------------- */
-    IfxScuCcu_init(&ccuCfg);
+    /* CAN clock: recorded for Mcu_GetCanClockFrequency(); integrator tunes
+     * CCUCON1.CANDIV via the generated config. */
+    Mcu_CanClockHz      = cs->CanClockHz;
+    Mcu_ActiveClock     = ClockSetting;
+    Mcu_ClockConfigured = TRUE;
 
     return E_OK;
 }
 
 /* =========================================================================
- * Mcu_DistributePllClock
- * Switches system from backup clock to PLL output after PLL locks.
- * In iLLD the switch is part of IfxScuCcu_init(); this is provided for
- * AUTOSAR compliance but is a no-op when called after Mcu_InitClock.
+ * Mcu_DistributePllClock  (SWS_Mcu_00206 / R24-11 SWS_Mcu_00255)
+ *
+ * Applies the configuration prepared by Mcu_InitClock: starts the PLL,
+ * waits for lock, then switches the CPU and peripheral clocks from the
+ * backup (fback) domain to the PLL output. On failure the backup clock
+ * remains authoritative — caller may retry or degrade gracefully.
  * ========================================================================= */
 Std_ReturnType Mcu_DistributePllClock(void)
 {
-    if (Mcu_GetPllStatus() != MCU_PLL_LOCKED) {
+    if (Mcu_ClockConfigured == FALSE) {
+        Det_ReportError(MCU_MODULE_ID, 0u,
+                        MCU_DISTRIBUTE_PLL_CLOCK_API_ID, MCU_E_UNINIT);
         return E_NOT_OK;
     }
+
+    /* iLLD IfxScuCcu_init performs the full CCU startup sequence:
+     *   1. ENDINIT clear
+     *   2. Configure SCU PLLCON0/1/2 + CCUCON0 dividers
+     *   3. Start PLL, wait for PLLLOCK
+     *   4. Switch CCUCON0.CLKSEL from backup to PLL
+     *   5. ENDINIT set
+     * After this call the CPU runs on fPLL (not fback). */
+    IfxScuCcu_init(&Mcu_iLLD_CcuCfg);
+
+    if (Mcu_GetPllStatus() != MCU_PLL_LOCKED) {
+        Det_ReportError(MCU_MODULE_ID, 0u,
+                        MCU_DISTRIBUTE_PLL_CLOCK_API_ID, MCU_E_PLL_NOT_LOCKED);
+        return E_NOT_OK;
+    }
+
     Mcu_Initialized = TRUE;
     return E_OK;
 }
