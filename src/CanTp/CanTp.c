@@ -31,11 +31,20 @@ typedef struct {
     uint8 TxStminTimer;
     uint16 TxFcTimeout;
     uint16 TxCfTimeout;
+    /* Phase 5b: N_As (sender-ack timeout). Armed when we hand a frame to
+     * CanIf, disarmed in CanTp_TxConfirmation. If it reaches zero while the
+     * confirmation is still outstanding we abort the segmented session. */
+    uint16 TxAsTimeout;
+    uint8  TxAsPending;    /* 0 = no frame in-flight, 1 = awaiting confirm  */
     uint16 RxLength;
     uint16 RxIndex;
     uint8 RxSN;
     uint8 RxComplete;
     uint16 RxCfTimeout;
+    /* Phase 5b: N_Ar (receiver processing deadline). Armed when we enter
+     * CanTp_RxIndication on FF/CF and disarmed when PduR_CanTpCopyRxData
+     * succeeds. Expiry inside MainFunction aborts the Rx session. */
+    uint16 RxArTimeout;
     PduIdType ActiveTxPduId;
     PduIdType ActiveRxPduId;
     uint8 TxFrame[CANTP_FRAME_LEN];
@@ -99,6 +108,38 @@ static void CanTp_SendFrame(PduIdType TxPduId, uint8* data, uint8 len)
     (void)CanIf_Transmit(TxPduId, &pduInfo);
 }
 
+/* ISO 15765-2 N_As — arm the sender-ack watchdog after handing a frame to
+ * CanIf. Non-zero N_AsTimeoutMs enables enforcement; 0 keeps it disabled
+ * (backwards compatible with Cfg.c sources that haven't been regenerated
+ * with the new field). Disarm in CanTp_TxConfirmation. */
+static void CanTp_ArmNAs(CanTp_RuntimeType *rt, const CanTp_ChannelConfigType *cfg)
+{
+    if (cfg->N_AsTimeoutMs != 0u) {
+        rt->TxAsPending = 1u;
+        rt->TxAsTimeout = cfg->N_AsTimeoutMs;
+    }
+}
+
+static void CanTp_DisarmNAs(CanTp_RuntimeType *rt)
+{
+    rt->TxAsPending = 0u;
+    rt->TxAsTimeout = 0u;
+}
+
+/* ISO 15765-2 N_Ar — receiver-side watchdog, armed inside RxIndication and
+ * cleared at end of successful processing. Zero disables enforcement. */
+static void CanTp_ArmNAr(CanTp_RuntimeType *rt, const CanTp_ChannelConfigType *cfg)
+{
+    if (cfg->N_ArTimeoutMs != 0u) {
+        rt->RxArTimeout = cfg->N_ArTimeoutMs;
+    }
+}
+
+static void CanTp_DisarmNAr(CanTp_RuntimeType *rt)
+{
+    rt->RxArTimeout = 0u;
+}
+
 void CanTp_Init(const CanTp_ConfigType* ConfigPtr)
 {
     if (ConfigPtr == NULL_PTR) {
@@ -117,11 +158,14 @@ void CanTp_Init(const CanTp_ConfigType* ConfigPtr)
         CanTp_Runtime[i].TxStminTimer = 0u;
         CanTp_Runtime[i].TxFcTimeout = 0u;
         CanTp_Runtime[i].TxCfTimeout = 0u;
+        CanTp_Runtime[i].TxAsTimeout = 0u;
+        CanTp_Runtime[i].TxAsPending = 0u;
         CanTp_Runtime[i].RxLength = 0u;
         CanTp_Runtime[i].RxIndex = 0u;
         CanTp_Runtime[i].RxSN = 0u;
         CanTp_Runtime[i].RxComplete = 0u;
         CanTp_Runtime[i].RxCfTimeout = 0u;
+        CanTp_Runtime[i].RxArTimeout = 0u;
         CanTp_Runtime[i].ActiveTxPduId = CANTP_INVALID_PDU_ID;
         CanTp_Runtime[i].ActiveRxPduId = CANTP_INVALID_PDU_ID;
         for (uint8 j = 0u; j < CANTP_FRAME_LEN; j++) {
@@ -187,6 +231,7 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType* PduInfoPtr)
             rt->TxFrame[1u + i] = tx_data_ptr[i];
         }
         CanTp_SendFrame(cfg->TxPduId, rt->TxFrame, CANTP_FRAME_LEN);
+        CanTp_ArmNAs(rt, cfg);  /* N_As: watchdog for the SF's TxConfirmation */
         rt->TxState = CANTP_TX_IDLE;
         rt->TxLength = 0u;
         rt->TxIndex = 0u;
@@ -219,6 +264,7 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType* PduInfoPtr)
         rt->TxFrame[2u + i] = cfg->TxBuffer[i];
     }
     CanTp_SendFrame(cfg->TxPduId, rt->TxFrame, CANTP_FRAME_LEN);
+    CanTp_ArmNAs(rt, cfg);      /* N_As: watchdog for the FF's TxConfirmation */
 
     return E_OK;
 }
@@ -253,6 +299,7 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType* PduInfoPtr)
         uint8 len = (uint8)(PduInfoPtr->SduDataPtr[0] & 0x0Fu);
         PduLengthType bufferSize = 0u;
         PduInfoType rxInfo;
+        CanTp_ArmNAr(rt, cfg);   /* N_Ar watchdog for SF processing */
         BufReq_ReturnType bufResult = PduR_CanTpStartOfReception(
             RxPduId,
             PduInfoPtr,
@@ -278,10 +325,12 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType* PduInfoPtr)
         rt->ActiveRxPduId = RxPduId;
         PduR_CanTpRxIndication(RxPduId, E_OK);
         rt->ActiveRxPduId = CANTP_INVALID_PDU_ID;
+        CanTp_DisarmNAr(rt);     /* SF consumed — clear N_Ar */
         return;
     }
 
     if (pci == 0x1u) {
+        CanTp_ArmNAr(rt, cfg);   /* N_Ar watchdog covers FF→FC processing */
         uint16 len = (uint16)(((PduInfoPtr->SduDataPtr[0] & 0x0Fu) << 8u) |
                               PduInfoPtr->SduDataPtr[1]);
         PduLengthType bufferSize = 0u;
@@ -319,12 +368,15 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType* PduInfoPtr)
                 rt->TxFrame[i] = 0u;
             }
             CanTp_SendFrame(cfg->TxPduId, rt->TxFrame, CANTP_FRAME_LEN);
+            CanTp_ArmNAs(rt, cfg);  /* N_As: FC frame awaits its own confirm */
         }
+        CanTp_DisarmNAr(rt);        /* Receiver done processing the FF frame */
         return;
     }
 
     if (pci == 0x2u) {
         uint8 sn = (uint8)(PduInfoPtr->SduDataPtr[0] & 0x0Fu);
+        CanTp_ArmNAr(rt, cfg);   /* N_Ar watchdog for CF processing */
         if (rt->RxState != CANTP_RX_RECEIVING || sn != rt->RxSN) {
             Det_ReportError(CANTP_MODULE_ID, 0u, CANTP_RXIND_API_ID, CANTP_E_INVALID_STATE);
             rt->RxState = CANTP_RX_IDLE;
@@ -332,6 +384,7 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType* PduInfoPtr)
             rt->ActiveRxPduId = CANTP_INVALID_PDU_ID;
             rt->RxLength = 0u;
             rt->RxIndex = 0u;
+            CanTp_DisarmNAr(rt);
             return;
         }
         uint16 remaining = (uint16)(rt->RxLength - rt->RxIndex);
@@ -355,6 +408,7 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType* PduInfoPtr)
             PduR_CanTpRxIndication(RxPduId, E_OK);
             rt->ActiveRxPduId = CANTP_INVALID_PDU_ID;
         }
+        CanTp_DisarmNAr(rt);     /* CF consumed — N_Ar obligation cleared */
         return;
     }
 
@@ -394,6 +448,9 @@ void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 
     CanTp_RuntimeType* rt = &CanTp_Runtime[channel];
     (void)cfg;
+    /* Any frame-level ack disarms N_As — a confirmation arrived within the
+     * allowed window, regardless of whether the session is complete. */
+    CanTp_DisarmNAs(rt);
     if (rt->TxState == CANTP_TX_IDLE && rt->ActiveTxPduId == TxPduId) {
         PduR_CanTpTxConfirmation(TxPduId, result);
         rt->ActiveTxPduId = CANTP_INVALID_PDU_ID;
@@ -412,6 +469,41 @@ void CanTp_MainFunction(void)
     for (uint8 ch = 0u; ch < CanTp_GetChannelCount(); ch++) {
         const CanTp_ChannelConfigType* cfg = &CanTp_ConfigPtr->Channels[ch];
         CanTp_RuntimeType* rt = &CanTp_Runtime[ch];
+
+        /* ISO 15765-2 N_As: a TxConfirmation that never arrives must abort
+         * the session (sender stuck on CAN layer or wire disconnected).
+         * Runs before the state-specific blocks so an expired N_As takes
+         * precedence over N_Bs / N_Cs timeouts. */
+        if (rt->TxAsPending != 0u && rt->TxAsTimeout > 0u) {
+            rt->TxAsTimeout--;
+            if (rt->TxAsTimeout == 0u) {
+                CanTp_DisarmNAs(rt);
+                rt->TxState = CANTP_TX_IDLE;
+                PduR_CanTpTxConfirmation(rt->ActiveTxPduId, E_NOT_OK);
+                rt->ActiveTxPduId = CANTP_INVALID_PDU_ID;
+                rt->TxLength = 0u;
+                rt->TxIndex = 0u;
+                rt->TxFcTimeout = 0u;
+                rt->TxCfTimeout = 0u;
+            }
+        }
+
+        /* ISO 15765-2 N_Ar: receiver-side processing deadline. In this
+         * synchronous implementation CopyRxData returns before the tick
+         * has a chance to fire, so this only trips on pathological paths
+         * (PduR stuck between calls) — but the infrastructure matches the
+         * async implementation variant an integrator may swap in. */
+        if (rt->RxArTimeout > 0u) {
+            rt->RxArTimeout--;
+            if (rt->RxArTimeout == 0u && rt->RxState != CANTP_RX_IDLE) {
+                rt->RxState = CANTP_RX_IDLE;
+                PduR_CanTpRxIndication(rt->ActiveRxPduId, E_NOT_OK);
+                rt->ActiveRxPduId = CANTP_INVALID_PDU_ID;
+                rt->RxLength = 0u;
+                rt->RxIndex = 0u;
+                rt->RxCfTimeout = 0u;
+            }
+        }
 
         if (rt->TxState == CANTP_TX_WAIT_FC) {
             if (rt->TxFcTimeout > 0u) {
@@ -470,6 +562,7 @@ void CanTp_MainFunction(void)
                 rt->TxFrame[i] = 0u;
             }
             CanTp_SendFrame(cfg->TxPduId, rt->TxFrame, CANTP_FRAME_LEN);
+            CanTp_ArmNAs(rt, cfg);   /* N_As: CF frame awaits TxConfirmation */
 
             rt->TxIndex = (uint16)(rt->TxIndex + to_copy);
             rt->TxSN = (uint8)((rt->TxSN + 1u) & 0x0Fu);

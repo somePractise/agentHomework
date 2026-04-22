@@ -941,6 +941,8 @@ def generate_cantp(module, outdir):
             "n_bs": parse_int(ch.get("N-BS-MS", "1000")),
             "n_cr": parse_int(ch.get("N-CR-MS", "1000")),
             "n_cs": parse_int(ch.get("N-CS-MS", "1000")),
+            "n_as": parse_int(ch.get("N-AS-MS", "1000")),
+            "n_ar": parse_int(ch.get("N-AR-MS", "1000")),
         })
 
     if not channels:
@@ -955,6 +957,8 @@ def generate_cantp(module, outdir):
             "n_bs": 1000,
             "n_cr": 1000,
             "n_cs": 1000,
+            "n_as": 1000,
+            "n_ar": 1000,
         })
 
     channels.sort(key=lambda item: item["id"])
@@ -994,7 +998,9 @@ extern const CanTp_ConfigType CanTp_Config;
         channel_entries.append(
             f"    {{ {ch['id']}u, {ch['tx_pdu']}u, {ch['rx_pdu']}u, "
             f"{tx_name}, {ch['tx_len']}u, {rx_name}, {ch['rx_len']}u, "
-            f"{ch['block_size']}u, {ch['stmin']}u, {ch['n_bs']}u, {ch['n_cr']}u, {ch['n_cs']}u }},"
+            f"{ch['block_size']}u, {ch['stmin']}u, "
+            f"{ch['n_bs']}u, {ch['n_cr']}u, {ch['n_cs']}u, "
+            f"{ch['n_as']}u, {ch['n_ar']}u }},"
         )
 
     cfile = f"""\

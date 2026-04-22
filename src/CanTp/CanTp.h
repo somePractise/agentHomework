@@ -46,6 +46,16 @@ typedef struct {
     uint16 N_BsTimeoutMs;
     uint16 N_CrTimeoutMs;
     uint16 N_CsTimeoutMs;
+    /* ISO 15765-2 network timers added in Phase 5b:
+     *   N_As — sender: time from queuing a frame (CanIf_Transmit) until the
+     *          CAN controller confirms transmission (CanTp_TxConfirmation).
+     *          Expiry aborts the in-flight segmented session with E_NOT_OK.
+     *   N_Ar — receiver: time from receiving one frame until the receiver
+     *          has consumed it into its local buffer (PduR copy complete).
+     * Keep at end of struct so existing positional-init Cfg.c sources stay
+     * valid with 0 values (which the runtime treats as "disabled"). */
+    uint16 N_AsTimeoutMs;
+    uint16 N_ArTimeoutMs;
 } CanTp_ChannelConfigType;
 
 typedef struct {
