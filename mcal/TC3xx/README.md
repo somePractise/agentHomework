@@ -8,10 +8,11 @@ This directory contains AUTOSAR MCAL SWS-compliant driver implementations for th
 
 ### Can Driver
 - **Location**: `Can/`
-- **Files**: `Can.h`, `Can.c`, `Can_Reg.h`, `Can_Cfg.h`
+- **Files**: `Can_iLLD_Adapter.h`, `Can_iLLD_Adapter.c`
+- **Approach**: AUTOSAR R24-11 Can API mapped onto the Infineon iLLD M_CAN driver. The R24-11 types (`Can_ConfigType`, `Can_PduType`, …) live in `mcal/include/Can_Arch.h`; per-ECU configuration comes from `generated/Can/Can_Cfg.h`.
 - **Features**:
   - CAN controller initialization
-  - Frame transmission/reception
+  - Frame transmission/reception (CAN 2.0 + CAN FD)
   - Controller mode management
   - Bus-off detection
   - Wake-up support
@@ -28,12 +29,14 @@ This directory contains AUTOSAR MCAL SWS-compliant driver implementations for th
 
 ### Mcu Driver
 - **Location**: `Mcu/`
-- **Files**: `Mcu.h`, `Mcu.c`, `Mcu_Reg.h`, `Mcu_Cfg.h`
+- **Files**: `Mcu_iLLD_Adapter.c`
+- **Approach**: AUTOSAR R24-11 Mcu API mapped onto the Infineon iLLD SCU / CCU / backup-clock drivers. The R24-11 types (`Mcu_ConfigType`, `Mcu_ClockType`, …) live in `mcal/include/Mcu_Arch.h`; per-ECU configuration comes from `generated/Mcu/Mcu_Cfg.h`.
 - **Features**:
-  - Clock configuration
+  - Clock configuration (PLL + distribution)
   - Reset handling
   - Power mode management (Normal, Sleep, Stop)
   - Reset reason detection
+  - PLL-lock Dem hook (`DEM_EVENT_MCU_PLL_NOT_LOCKED`)
 
 ## Hardware Abstraction
 
@@ -46,7 +49,7 @@ All register definitions are based on the TC3xx family register map:
 
 ### Base Addresses
 
-Base addresses are defined for TC397. For other TC3xx variants, update the base addresses in the respective `*_Reg.h` files.
+The iLLD-backed drivers (`Can_iLLD_Adapter.c`, `Mcu_iLLD_Adapter.c`) pick up TC377 base addresses directly from the iLLD SFR headers (`IfxCan_reg.h`, `IfxScu_reg.h`, …). Only the remaining host-test register shims (`Port_Reg.h`, `Adc_Reg.h`, `Pwm_Reg.h`) still carry explicit base-address constants, and those are rebound to host-side backing storage via `MCAL_HOST_TEST`.
 
 ## Integration
 

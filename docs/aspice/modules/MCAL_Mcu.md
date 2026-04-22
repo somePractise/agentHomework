@@ -14,11 +14,11 @@
 - Dependencies: see include statements in mcal/TC3xx/Mcu/Mcu.c
 
 ## Implementation Evidence (SWE.4)
-- mcal/TC3xx/Mcu/Mcu.c
-- mcal/TC3xx/Mcu/Mcu.h
-- mcal/TC3xx/Mcu/Mcu_Cfg.c
-- mcal/TC3xx/Mcu/Mcu_Cfg.h
-- mcal/TC3xx/Mcu/Mcu_Reg.h
+- mcal/TC3xx/Mcu/Mcu_iLLD_Adapter.c
+- mcal/include/Mcu_Arch.h
+- mcal/host_mock/Mcu_mock.c
+- generated/Mcu/Mcu_Cfg.h
+- generated/Mcu/Mcu_Cfg.c
 
 ## Unit Test Evidence (SWE.5)
 - Planned (see docs/aspice/SWE_UNIT_TEST.md)

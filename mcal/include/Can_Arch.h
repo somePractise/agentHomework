@@ -6,6 +6,14 @@
  * in-house M_CAN backend implement every signature declared here.
  * BSW modules (CanIf, BswM) include THIS header only, never a backend header.
  *
+ * R24-11 shape (vs. pre-R24-11 Classic AUTOSAR):
+ *   The upper-layer callback seam (CanIf_RxIndication, TxConfirmation,
+ *   ControllerBusOff, ControllerModeIndication) is exported via Can_Cbk.h
+ *   and called DIRECTLY by this driver. The pre-R24-11 runtime registration
+ *   API `Can_RegisterCallbacks()` is gone — no function-pointer indirection,
+ *   no runtime mismatch between expected and installed callback signatures.
+ *   See Can_Cbk.h for the full contract.
+ *
  * Design rules (ADR-001):
  *  - No iLLD types cross this boundary. IfxCan_* stay inside the adapter .c.
  *  - Only Std_Types.h types at the API boundary.

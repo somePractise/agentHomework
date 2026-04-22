@@ -170,7 +170,12 @@ SECTIONS
     .csa_cpu0 (NOLOAD) : ALIGN(64)
     {
         __CSA0 = .;
-        . += _csa0_entries * 64;
+        /* 64 entries × 64 bytes each = 4096 bytes.
+         * GNU ld mis-evaluated `_csa0_entries * 64` to 0x5b000 (364 KB,
+         * factor-91 inflation) — root cause unclear, possibly an ld bug
+         * with expression evaluation inside NOLOAD section-definition
+         * bodies on this binutils version. Literal constants link clean. */
+        . += 4096;
         __CSA0_END = .;
     } > DSPR0
 

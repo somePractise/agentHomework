@@ -10,7 +10,7 @@ _start:
 _START:
     movh.a %a15, hi:__USTACK0
     lea %a15, [%a15]lo:__USTACK0
-    mov.a sp, %a15
+    mov.aa %sp, %a15    /* address→address; mov.a is data→address and fails */
     j core0_startup
 
     .section .text.core_start,"ax",@progbits
@@ -20,7 +20,7 @@ _START:
 _start_tc1:
     movh.a %a15, hi:__USTACK1
     lea %a15, [%a15]lo:__USTACK1
-    mov.a sp, %a15
+    mov.aa %sp, %a15    /* address→address; mov.a is data→address and fails */
     j core1_startup
 
     .global _start_tc2
@@ -28,5 +28,5 @@ _start_tc1:
 _start_tc2:
     movh.a %a15, hi:__USTACK2
     lea %a15, [%a15]lo:__USTACK2
-    mov.a sp, %a15
+    mov.aa %sp, %a15    /* address→address; mov.a is data→address and fails */
     j core2_startup

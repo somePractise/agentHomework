@@ -86,15 +86,125 @@ cmake -B build_tc377 \
 cmake --build build_tc377 2>&1 | tee build_tc377.log
 ```
 
+#### 1.5b-compile interim status (2026-04-22)
+
+Partial run with `DISABLE_TARGET_MCAL=ON` (host-mock MCAL, no iLLD) to
+isolate the toolchain wiring from the iLLD adapter. Confirms the BSW
+sources and host mocks are TriCore-clean before the full iLLD build.
+
 | Field | Value |
 |---|---|
-| Date | |
-| HighTec GCC version | |
-| iLLD version | |
-| Exit code | |
-| Warning count | |
-| ELF confirmed TriCore (`file app.elf`) | |
-| Result (PASS/FAIL) | |
+| Date | 2026-04-22 |
+| Operator | daniel.turcu |
+| HighTec GCC version | tricore-gcc 4.9.4 (HDP-v4.9.3.0-infineon-1.0-fb21a99) |
+| iLLD version | NOT INSTALLED — full 1.5b blocked pending iLLD drop |
+| CMake version | 4.3.1 |
+| Build generator | MinGW Makefiles |
+| Configure result | PASS — HighTec prefix auto-detected as `tricore-` |
+| Compile result | **PASS** — 80/80 .c files compile, 0 compile errors, 1 warning (`PDU_ID_TYPE_DEFINED` redefined in `PduR_Types.h`) |
+| Link result | N/A — `DISABLE_TARGET_MCAL=ON` produces no `app` target; the 23 test binaries fail link (missing `_start` — tests don't include `target/tc377/startup/`, by design) |
+| Toolchain fixes folded into this run | prefix auto-detect (`tricore-` vs `tricore-elf-`); `-mhard-float` removed (not supported by HDP v4.9.x); `-Wl,-T,"..."` quoting for path-with-space; startup-file match regex broadened for the `tricore-gcc` prefix; `RLM_LICENSE=C:\HighTec\licenses` required for the license check to succeed |
+| 1.5b-compile result | **PASS (compile-only)** |
+| Full 1.5b result | PENDING — needs iLLD V1.21.0 (github.com/Infineon/illd_release_tc3x @ a6ec6bb per `mcal/TC3xx/.iLLD_version`) |
+
+#### 1.5b full-target first attempt (2026-04-22, iLLD V1.21.0 installed)
+
+Full target build: `DISABLE_TARGET_MCAL=OFF` + `iLLD_ROOT=third_party/illd_release_tc3x` @ commit a6ec6bb (BSL-1.0, pinned per `mcal/TC3xx/.iLLD_version`). **FAIL — does not produce `app.elf`.** Uncovered substantive drift between our repo and V1.21.0. This is the first time the target BSW has ever been cross-compiled against iLLD on any PC.
+
+| Field | Value |
+|---|---|
+| Date | 2026-04-22 |
+| Operator | daniel.turcu |
+| HighTec GCC version | tricore-gcc 4.9.4 (HDP-v4.9.3.0-infineon-1.0-fb21a99) |
+| iLLD version | V1.21.0 @ a6ec6bb (github.com/Infineon/illd_release_tc3x) |
+| Configure | PASS |
+| Objects compiled | **152** (majority of BSW + Dem + CanTp + CanSM + generated configs) |
+| `app.elf` produced | **NO** — autosar_bsw library link never reached |
+| Result (PASS/FAIL) | **FAIL — not green** |
+
+**Remaining compile blockers (grouped):**
+
+1. **iLLD API drift in `Can_iLLD_Adapter.c` (~35 unique errors).** The adapter was written against an older iLLD. V1.21.0 renamed struct fields and enums:
+   - `IfxCan_Can_NodeConfig.fdConfig` (5 refs)
+   - `IfxCan_MessageRAM.{txFifoQueueStartAddress, txBuffers, txFifoQueueSize, txBufferDataFieldSize, rxFifo0Size, rxFifo0DataFieldSize, rxFifo0OperatingMode}`
+   - `IfxCan_Can_InterruptConfig.{rxFifo0NewMessage, transmissionCompleted, busOffStatus}`
+   - `IfxCan_Can_Message` type, `IfxCan_Can_TxBufferIndex` type
+   - `IfxCan_NodeOperatingMode_normal` / `_initialisation` enum values
+   - `IfxCan0_TXD0_P20_8_OUT` / `IfxCan0_RXD0_P20_7_IN` pin enums
+2. **iLLD API drift in `Mcu_iLLD_Adapter.c` (~6 unique errors).** `IfxScuCcu_Config` lost members `sysPll`, `cpuFrequency`, `spbFrequency`. `IfxScuCcu_PllInputClockSelection_XT` renamed.
+3. **Adc type contract gap (~10 errors).** `generated/Adc/Adc_Cfg.{h,c}` references `Adc_ConfigType`, `Adc_GroupType`, `Adc_ValueGroupType`, `Adc_ChannelConfigType`, `Adc_GroupConfigType` — none declared in `src/Adc/Adc.h`. The Adc module has no `Adc_Arch.h` seam like Can/Mcu; the generator output and the driver contract are not aligned.
+4. **Board-integrator gaps in `src/App/App.c` (4 errors).** `DIO_CHANNEL_LED4`, `DIO_CHANNEL_BUTTON0`, `DIO_LEVEL_LOW` undefined — these are board-aliases no config currently emits. `Adc_GroupType` follows from (3).
+5. **`EcuM_Init` calls `Adc_Init` with the wrong arg count** — falls out of (3) once Adc contract is settled.
+
+**What landed in this run (commit preparation, uncommitted in this session):**
+
+- ComM: deleted `src/ComM/ComM_skeleton.c` + dropped from BSW_SOURCES. Stale skeleton with `void ComM_Init(void)` / `int ComM_RequestComMode(ComM_ModeType)` that conflicted with the R24-11 contract in `ComM.h`. Host tests never exercised it (autosar_bsw library is target-only).
+- Crypto: rewrote `src/Crypto/Crypto.h` to remove a botched double `#ifndef CRYPTO_H` block that hid the full stub API behind a minimal one. `Crypto.c` signatures now resolve.
+- Csm: same double-guard fix in `src/Csm/Csm.h`.
+- iLLD integrator config: added `mcal/TC3xx/iLLD_config/Ifx_Cfg.h` (adapted from iLLD BaseFramework_TC37AED under BSL-1.0), set `DEVICE_TC37XED=1` + `IFX_PIN_PACKAGE_LFBGA292=1` + `IFX_CFG_SCU_XTAL_FREQUENCY=20 MHz`.
+- CMakeLists: iLLD include layout updated to V1.21.0 (SFR at `src/BaseSw/Infra/Sfr/TC37xED`, Platform at `src/BaseSw/Infra/Platform`, device-specific PinMap subdir added); `mcal/TC3xx/iLLD_config` added to includes.
+
+**Disposition:** 1.5b full green needs dedicated time to update both `*_iLLD_Adapter.c` files against V1.21.0, plus Adc_Arch.h + Adc generator alignment, plus board aliases. Not achievable inline with the toolchain bring-up task. Tracked in memory `project_miniautosar_pending.md`.
+
+#### 1.5b second attempt (2026-04-22, post-iLLD-adapter rewrite)
+
+iLLD adapters ported to V1.21.0 + BSW header-guard fixes landed. **`libautosar_bsw.a` now links clean for TC377 — first time ever.** 155 objects cross-compile, zero BSW/MCAL compile errors. `app.elf` still blocked on two separate issues (both pre-existing, unmasked now that iLLD compiles):
+
+| Field | Value |
+|---|---|
+| Date | 2026-04-22 |
+| HighTec GCC version | tricore-gcc 4.9.4 (HDP-v4.9.3.0-infineon-1.0-fb21a99) |
+| iLLD version | V1.21.0 @ a6ec6bb |
+| autosar_bsw library | **BUILT** — 155/155 compile clean, `libautosar_bsw.a` produced |
+| `app.elf` | **NOT produced** — link blocked on startup-code + linker-script issues below |
+
+**Remaining blockers (post-iLLD, pre-`app.elf`):**
+
+1. **`target/tc377/startup/hightec/startup_tc377.S` assembly syntax incompatible with HighTec binutils.** Three identical errors: `Opcode/operand mismatch: mov.a sp,%a15` at lines 13, 23, 31. TriCore address-to-address move is `mov.aa sp, a15` (no `%`, three-letter opcode), not `mov.a sp, %a15`. The `.S` files look like they were written against a different TriCore assembler dialect (Tasking ctc? older GNU?). Fix: audit all three stack-init sites in `startup_tc377.S` against HighTec's TriCore assembly reference and rewrite with `mov.aa`, matching the SP (`a10`) / `a11` / `a15` conventions documented in ADR-002.
+2. **`tc377.ld:64-74` redeclares memory regions already defined by HighTec's built-in linker spec.** Warnings: redeclaration of `PFLASH0`, `PFLASH1`, `DSPR0`, `PSPR0`, `LMU`. The hard failure is `error: app section \`.cpu2_stubs\` will not fit in region \`LMU\`` — `.cpu2_stubs` is getting allocated despite only CPU0 being initialised, and LMU sizing in `tc377.ld` is smaller than the cumulative stub allocation. Fix path: either pass `-nostdlib` to the linker to suppress the built-in regions (ADR-002 decision needed) or align `tc377.ld` memory regions with HighTec's expected layout.
+
+These are startup/link-script issues entirely independent of BSW or iLLD correctness.
+
+**Option-A deliverable landed in commit (to follow this edit):**
+- `Can_iLLD_Adapter.c` rewritten for V1.21.0 (~35 errors cleared). Renames: `IfxCan_Can_Message` → `IfxCan_Message`; `.fdConfig.*` → `.frame.{type,mode}` + `.fastBaudRate.*`; `MessageRAM` sizing moved to `.txConfig` + `.rxConfig`; `interruptConfig.{rxFifo0NewMessage,transmissionCompleted,busOffStatus}` → `.{rxf0n,traco,boff}`; `IfxCan0_{TXD0,RXD0}_P20_{8,7}_{OUT,IN}` → `IfxCan_{TXD00_P20_8_OUT,RXD00B_P20_7_IN}`. Mode transitions via `IfxCan_Node_setInitialisation`. Rx FIFO0 drain via `IfxCan_Node_getRxFifo0FillLevel` + `getRxFifo0GetIndex` + `readFromRxFifo0=TRUE`. Tx completion via `IfxCan_Node_isTxBufferTransmissionOccured`. Register-direct PSR/ECR/IR access replaces the dropped `IfxCan_Can_getNode*Status` helpers. Interrupt enable/disable via M_CAN IE-register snapshot (ABI drop of `IfxCan_Can_{enable,disable}NodeInterrupts`).
+- `Mcu_iLLD_Adapter.c`: `IfxScuCcu_Config` lost `.sysPll / .cpuFrequency / .spbFrequency` (V1.21.0 moved to raw CCUCON-register config). Stubbed with `IfxScuCcu_initConfig` defaults + a `TODO(1.5b-clock-plan)` for Phase 5f (safety-relevant — CAN bit-timing derives from fCAN, so the clock plan rewrite requires oscilloscope-based re-verification of CAN_TS_001).
+- `src/Adc/Adc.h` + `src/Dio/Dio.h`: same double-`#ifndef GUARD` bug as Crypto.h/Csm.h — first guard hid the fuller MCAL API behind a minimal BSW stub. Rewrote both as pure MCAL-forwarding wrappers (`ADC_BSW_H` / `DIO_BSW_H` guards) so `DIO_CHANNEL_LED4`, `DIO_LEVEL_LOW`, `Adc_ConfigType`, `Adc_GroupType`, etc. resolve when callers include `"Adc.h"` / `"Dio.h"`.
+- `src/Adc/Adc.c`: deleted. Pre-MCAL stub (`Adc_Init(void)` + `Adc_ReadChannel`) that conflicted with the real MCAL `Adc_Init(const Adc_ConfigType *)`. Host `unit_adc` test is a printf no-op that never exercised it.
+- `CMakeLists.txt`: `project(... C CXX ASM)` so `.S` startup files compile; `src/Adc/Adc.c` dropped from BSW_SOURCES.
+
+#### 1.5b full run — GREEN (2026-04-22)
+
+`app.elf` cross-compiles and links clean for TC377 from `DISABLE_TARGET_MCAL=OFF + iLLD_ROOT=third_party/illd_release_tc3x @ a6ec6bb`. First-ever full-target build on this repo.
+
+| Field | Value |
+|---|---|
+| Date | 2026-04-22 |
+| Operator | daniel.turcu |
+| HighTec GCC version | tricore-gcc 4.9.4 (HDP-v4.9.3.0-infineon-1.0-fb21a99) |
+| iLLD version | V1.21.0 @ a6ec6bb |
+| CMake version | 4.3.1, `MinGW Makefiles` |
+| Exit code | 0 |
+| Objects compiled | 167 (BSW + MCAL + iLLD drivers + startup + app) |
+| `app.elf` produced | **YES** — `build_tc377/app` (135,686 bytes on disk) |
+| ELF confirmed TriCore | `file format elf32-tricore`, `architecture: TriCore:V1_6_2`, `EXEC_P`, start 0x80000020 |
+| Section sizes (`size app`) | text 75,628 / data 60 / bss 51,248 / dec 126,936 |
+| Warning count | 3 × `'noreturn' function does return` in startup_tc377.c (core0/1/2_startup — cosmetic, functions end with `while(1)`) |
+| Result | **PASS** |
+
+**Fixes folded into this run (on top of the 502dad0 iLLD rewrite):**
+
+- `target/tc377/startup/hightec/startup_tc377.S`: `mov.a sp, %a15` → `mov.aa %sp, %a15` (3 sites). `mov.a` is data→address in the HighTec TriCore binutils dialect; to copy address→address the correct opcode is `mov.aa`.
+- `cmake/toolchain-tricore-hightec.cmake`: collapsed `CMAKE_EXE_LINKER_FLAGS_INIT` into a single `set(... CACHE ...)` so the linker-script `-Wl,-T,"..."` flag isn't appended twice on CMake's internal try_compile re-reads of the toolchain file. The double `-T` was the root cause of the "redeclaration of memory region PFLASH0/DSPR0/LMU" warnings and the spurious `.cpu2_stubs` LMU overflow.
+- `CMakeLists.txt`: added `project(... C CXX ASM)` so the startup `.S` files actually enter the build (silently ignored before), and added the minimum set of iLLD driver sources needed by our adapters:
+  `Can/Can/IfxCan_Can.c`, `Can/Std/IfxCan.c`, `Scu/Std/IfxScuCcu.c`, `Scu/Std/IfxScuWdt.c`, `Port/Std/IfxPort.c`, `Port/Io/IfxPort_Io.c`, `Src/Std/IfxSrc.c`, `Cpu/Std/IfxCpu.c`, `Cpu/Irq/IfxCpu_Irq.c`, and the TC37xED LFBGA292 PinMap .c files (Can, Port) + the `_Impl/*_cfg.c` integrator tables (Can, Cpu, Port_TC37xED).
+- `src/Os/Os_Spinlock.c`: TriCore gcc 4.9.4 libgcc does not supply `__sync_lock_test_and_set_4`. Added a `__TRICORE__` branch with a non-atomic load-store (correct for single-core v0.1 per startup_tc377.c holding CPU1/CPU2 in BHALT). Marked with a `TODO(phase7-multicore)` for the proper SWAP.W inline-asm implementation when SC3+ multi-core lands.
+- `target/tc377/tc377.ld`: `.csa_cpu0` allocation `. += _csa0_entries * 64` inflated to 0x5b000 bytes (364 KB, factor-91) due to an ld expression-evaluation quirk with NOLOAD-section bodies on this binutils version. Replaced with the literal `. += 4096;` (64 entries × 64 bytes). `__CSA0_END - __CSA0` now equals the intended 4 KB; DSPR0 fits in 240 KB.
+
+**Remaining test-binary link failures** (unit_com_pdur … unit_xcp under `tests/unit/`): these test executables don't include `target/tc377/startup/` and therefore still fail with `cannot find entry symbol _start` when the full build is run — **by design**. Tests are host-run binaries, not target-run. The `ctest` step is not a Phase 1.5b gate. Host smoke (`build_host`) remains 23/23 PASS.
+
+**Phase 5f (Mcu clock plan)** still a marker — `Mcu_InitClock` uses iLLD defaults; the 300/80/75 MHz plan must be rewritten against `IfxScuCcu_Config.clockDistribution.ccucon0..ccucon8` with oscilloscope verification (CAN_TS_001). Not a 1.5b gate either (1.5b is cross-compile only).
+
+**Next validation step:** `TARGET_VERIFICATION_CHECKLIST.md` Steps 1-10 — on-hardware flash + run verification on the HITEX TriBoard. Phase 1.5b gate is now cleared.
 
 ---
 

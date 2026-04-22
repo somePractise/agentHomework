@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(AUTOSAR_CP_R24_11_SLIM C CXX)
+project(AUTOSAR_CP_R24_11_SLIM C CXX ASM)
 
 # Set C standard
 set(CMAKE_C_STANDARD 11)
@@ -104,22 +104,33 @@ include_directories(
 # entry passes DEFINED but leaves the path empty, which would configure OK and
 # blow up at compile. Require a non-empty value.
 if(DEFINED iLLD_ROOT AND NOT iLLD_ROOT STREQUAL "")
+    # iLLD V1.21.0 (github.com/Infineon/illd_release_tc3x @ a6ec6bb) layout.
+    # _PinMap is flat at Tricore/_PinMap (not per-module). SFR + Platform live
+    # under src/BaseSw/Infra, NOT under iLLD/TC3xx/Infra. Targeting TC37xED
+    # (HITEX KIT_A2G_TC377_5V_TRB_S TriBoard uses the ED variant).
+    # mcal/TC3xx/iLLD_config hosts our project-side Ifx_Cfg.h — iLLD's
+    # *_cfg.h headers include it unconditionally and the drop does not
+    # supply a default.
+    include_directories(
+        ${CMAKE_SOURCE_DIR}/mcal/TC3xx/iLLD_config
+    )
     include_directories(SYSTEM
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Can
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Std
-        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/_PinMap
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Port/Std
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Scu/Std
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Src/Std
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Cpu/Std
-        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Infra/Sfr/TC37AED/_Reg
-        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Infra/Sfr/TC37AED/_PinMap
-        ${iLLD_ROOT}/src/BaseSw/Platform
-        ${iLLD_ROOT}/src/BaseSw/Infra
+        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_PinMap
+        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_PinMap/TC37xED
+        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_Lib
+        ${iLLD_ROOT}/src/BaseSw/Infra/Sfr/TC37xED
+        ${iLLD_ROOT}/src/BaseSw/Infra/Platform
+        ${iLLD_ROOT}/src/BaseSw/Infra/Ssw
         ${iLLD_ROOT}/src/BaseSw/Service/CpuGeneric
     )
-    message(STATUS "iLLD_ROOT set to ${iLLD_ROOT} — iLLD headers included")
+    message(STATUS "iLLD_ROOT set to ${iLLD_ROOT} — iLLD headers included (V1.21.0 layout)")
 else()
     if(NOT DISABLE_TARGET_MCAL)
         # Fail early: without iLLD_ROOT the target MCAL sources reference
@@ -146,7 +157,6 @@ set(BSW_SOURCES
     src/CanTrcv/CanTrcv.c
     src/Com/Com.c
     src/ComM/ComM.c
-    src/ComM/ComM_skeleton.c
     src/CryIf/CryIf.c
     src/Crypto/Crypto.c
     src/Csm/Csm.c
@@ -178,7 +188,6 @@ if(NOT DISABLE_TARGET_MCAL)
         src/App/App.c
         src/App/TpUpper.c
         src/Board/Board.c
-        src/Adc/Adc.c
     )
 endif()
 
@@ -201,6 +210,31 @@ if(NOT DISABLE_TARGET_MCAL)
         mcal/TC3xx/Port/Port_iLLD_Adapter.c
         mcal/TC3xx/Pwm/Pwm.c
     )
+    # iLLD V1.21.0 driver sources — minimum set called by our adapters.
+    # Kept as an explicit list (not GLOB) so we can audit exactly which iLLD
+    # translation units enter the ASIL-B build. Safety-qualification scope
+    # expands this list per ADR-001 (iLLD is adapter-wrapped, not
+    # directly qualified — each .c added here needs a supplier assessment).
+    if(DEFINED iLLD_ROOT AND NOT iLLD_ROOT STREQUAL "")
+        list(APPEND MCAL_SOURCES
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Can/IfxCan_Can.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Std/IfxCan.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Scu/Std/IfxScuCcu.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Scu/Std/IfxScuWdt.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Port/Std/IfxPort.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Port/Io/IfxPort_Io.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Src/Std/IfxSrc.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Cpu/Std/IfxCpu.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Cpu/Irq/IfxCpu_Irq.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_PinMap/TC37xED/IfxCan_PinMap_TC37xED_LFBGA292.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_PinMap/TC37xED/IfxPort_PinMap_TC37xED_LFBGA292.c
+            # Integrator config tables (IfxCan_cfg_indexMap, IfxCpu_cfg_indexMap, …).
+            # Port uses a device-specific variant; Can and Cpu share the generic file.
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_Impl/IfxCan_cfg.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_Impl/IfxCpu_cfg.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_Impl/IfxPort_cfg_TC37xED.c
+        )
+    endif()
 else()
     set(MCAL_SOURCES
         mcal/host_mock/Can_mock.c
@@ -233,7 +267,9 @@ if(TARGET app)
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/tasking/cstart_tc2.c
             )
             target_include_directories(app PRIVATE ${CMAKE_SOURCE_DIR}/target/tc377/startup/tasking)
-        elseif(CMAKE_C_COMPILER MATCHES "tricore-elf-gcc(\\.exe)?$")
+        elseif(CMAKE_C_COMPILER MATCHES "tricore-(elf-)?gcc(\\.exe)?$")
+            # Matches both HighTec prefixes: `tricore-gcc` (Infineon-branded
+            # v4.9.3.x-infineon-*) and `tricore-elf-gcc` (legacy community tier).
             target_sources(app PRIVATE
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/hightec/startup_tc377.S
                 ${CMAKE_SOURCE_DIR}/target/tc377/startup/hightec/vectors_tc377.S
