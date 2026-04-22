@@ -9,4 +9,5 @@ Mcu_ResetType     Mcu_GetResetReason(void)              { return MCU_RESET_POWER
 void              Mcu_SetMode(Mcu_ModeType mode)        { (void)mode; }
 void              Mcu_PerformReset(void)                { while (TRUE) {} }
 uint32            Mcu_GetCanClockFrequency(uint8 id)    { (void)id; return 80000000u; }
+Mcu_ClockType     Mcu_GetActiveClock(void)               { return 0u; }
 void              Mcu_GetVersionInfo(Std_VersionInfoType *v) { (void)v; }

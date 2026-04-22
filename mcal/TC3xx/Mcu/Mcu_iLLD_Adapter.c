@@ -33,6 +33,7 @@
 #include <string.h>              /* memset — defensive zeroing of CcuCfg  */
 #include "Mcu_Arch.h"
 #include "Det.h"
+#include "Dem.h"                 /* Dem_ReportErrorStatus on PLL lock events */
 
 /* =========================================================================
  * Internal state
@@ -162,11 +163,26 @@ Std_ReturnType Mcu_DistributePllClock(void)
     if (Mcu_GetPllStatus() != MCU_PLL_LOCKED) {
         Det_ReportError(MCU_MODULE_ID, 0u,
                         MCU_DISTRIBUTE_PLL_CLOCK_API_ID, MCU_E_PLL_NOT_LOCKED);
+        /* SWS_Mcu_00255: production error path — raise a Dem event so an
+         * integrator-configured DTC can latch. Det is the development
+         * channel; Dem is the production one. */
+        Dem_ReportErrorStatus(DEM_EVENT_MCU_PLL_NOT_LOCKED, DEM_EVENT_STATUS_FAILED);
         return E_NOT_OK;
     }
 
+    /* PLL locked successfully — clear any previously-latched failure. */
+    Dem_ReportErrorStatus(DEM_EVENT_MCU_PLL_NOT_LOCKED, DEM_EVENT_STATUS_PASSED);
     Mcu_Initialized = TRUE;
     return E_OK;
+}
+
+/* =========================================================================
+ * Mcu_GetActiveClock
+ * Returns the ClockSetting index prepared by the most recent Mcu_InitClock.
+ * ========================================================================= */
+Mcu_ClockType Mcu_GetActiveClock(void)
+{
+    return Mcu_ActiveClock;
 }
 
 /* =========================================================================

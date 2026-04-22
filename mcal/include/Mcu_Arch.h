@@ -35,6 +35,14 @@
 #define MCU_E_PARAM_MODE        0x08u
 #define MCU_E_PLL_NOT_LOCKED    0x0Au
 
+/* ---- Dem event IDs reported by the Mcu MCAL ------------------------------
+ * AUTOSAR SWS_Mcu_00255 allows Mcu_DistributePllClock to report a production
+ * error when the PLL fails to lock. Until a Dem generator produces
+ * Dem_Cfg.h, this project-assigned event ID lets integrators wire a DTC
+ * reaction without changing adapter code. Event ID 0 stays reserved for
+ * uninitialised / wildcard use. */
+#define DEM_EVENT_MCU_PLL_NOT_LOCKED    1u
+
 /* ---- types --------------------------------------------------------------- */
 typedef uint8  Mcu_ResetType;
 #define MCU_RESET_POWER_ON      0x00u
@@ -82,6 +90,12 @@ void              Mcu_PerformReset(void);
 
 /* ---- non-AUTOSAR helper used by CAN MCAL --------------------------------- */
 uint32 Mcu_GetCanClockFrequency(uint8 ControllerId);
+
+/* Returns the Mcu_ClockType currently prepared by Mcu_InitClock (the index
+ * into Mcu_ConfigType.ClockSettingConfig). Integrators can use this to
+ * validate that the expected clock setting is live without re-reading the
+ * SCU registers. Returns 0 before Mcu_InitClock has run. */
+Mcu_ClockType Mcu_GetActiveClock(void);
 
 void Mcu_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
