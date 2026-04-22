@@ -172,16 +172,39 @@ These are startup/link-script issues entirely independent of BSW or iLLD correct
 - `src/Adc/Adc.c`: deleted. Pre-MCAL stub (`Adc_Init(void)` + `Adc_ReadChannel`) that conflicted with the real MCAL `Adc_Init(const Adc_ConfigType *)`. Host `unit_adc` test is a printf no-op that never exercised it.
 - `CMakeLists.txt`: `project(... C CXX ASM)` so `.S` startup files compile; `src/Adc/Adc.c` dropped from BSW_SOURCES.
 
-#### 1.5b full run — re-record when adapter + Adc fixes land
+#### 1.5b full run — GREEN (2026-04-22)
+
+`app.elf` cross-compiles and links clean for TC377 from `DISABLE_TARGET_MCAL=OFF + iLLD_ROOT=third_party/illd_release_tc3x @ a6ec6bb`. First-ever full-target build on this repo.
 
 | Field | Value |
 |---|---|
-| Date | |
-| Objects compiled | |
-| Link result | |
-| ELF confirmed TriCore (`file app.elf`) | |
-| Warning count | |
-| Result (PASS/FAIL) | |
+| Date | 2026-04-22 |
+| Operator | daniel.turcu |
+| HighTec GCC version | tricore-gcc 4.9.4 (HDP-v4.9.3.0-infineon-1.0-fb21a99) |
+| iLLD version | V1.21.0 @ a6ec6bb |
+| CMake version | 4.3.1, `MinGW Makefiles` |
+| Exit code | 0 |
+| Objects compiled | 167 (BSW + MCAL + iLLD drivers + startup + app) |
+| `app.elf` produced | **YES** — `build_tc377/app` (135,686 bytes on disk) |
+| ELF confirmed TriCore | `file format elf32-tricore`, `architecture: TriCore:V1_6_2`, `EXEC_P`, start 0x80000020 |
+| Section sizes (`size app`) | text 75,628 / data 60 / bss 51,248 / dec 126,936 |
+| Warning count | 3 × `'noreturn' function does return` in startup_tc377.c (core0/1/2_startup — cosmetic, functions end with `while(1)`) |
+| Result | **PASS** |
+
+**Fixes folded into this run (on top of the 502dad0 iLLD rewrite):**
+
+- `target/tc377/startup/hightec/startup_tc377.S`: `mov.a sp, %a15` → `mov.aa %sp, %a15` (3 sites). `mov.a` is data→address in the HighTec TriCore binutils dialect; to copy address→address the correct opcode is `mov.aa`.
+- `cmake/toolchain-tricore-hightec.cmake`: collapsed `CMAKE_EXE_LINKER_FLAGS_INIT` into a single `set(... CACHE ...)` so the linker-script `-Wl,-T,"..."` flag isn't appended twice on CMake's internal try_compile re-reads of the toolchain file. The double `-T` was the root cause of the "redeclaration of memory region PFLASH0/DSPR0/LMU" warnings and the spurious `.cpu2_stubs` LMU overflow.
+- `CMakeLists.txt`: added `project(... C CXX ASM)` so the startup `.S` files actually enter the build (silently ignored before), and added the minimum set of iLLD driver sources needed by our adapters:
+  `Can/Can/IfxCan_Can.c`, `Can/Std/IfxCan.c`, `Scu/Std/IfxScuCcu.c`, `Scu/Std/IfxScuWdt.c`, `Port/Std/IfxPort.c`, `Port/Io/IfxPort_Io.c`, `Src/Std/IfxSrc.c`, `Cpu/Std/IfxCpu.c`, `Cpu/Irq/IfxCpu_Irq.c`, and the TC37xED LFBGA292 PinMap .c files (Can, Port) + the `_Impl/*_cfg.c` integrator tables (Can, Cpu, Port_TC37xED).
+- `src/Os/Os_Spinlock.c`: TriCore gcc 4.9.4 libgcc does not supply `__sync_lock_test_and_set_4`. Added a `__TRICORE__` branch with a non-atomic load-store (correct for single-core v0.1 per startup_tc377.c holding CPU1/CPU2 in BHALT). Marked with a `TODO(phase7-multicore)` for the proper SWAP.W inline-asm implementation when SC3+ multi-core lands.
+- `target/tc377/tc377.ld`: `.csa_cpu0` allocation `. += _csa0_entries * 64` inflated to 0x5b000 bytes (364 KB, factor-91) due to an ld expression-evaluation quirk with NOLOAD-section bodies on this binutils version. Replaced with the literal `. += 4096;` (64 entries × 64 bytes). `__CSA0_END - __CSA0` now equals the intended 4 KB; DSPR0 fits in 240 KB.
+
+**Remaining test-binary link failures** (unit_com_pdur … unit_xcp under `tests/unit/`): these test executables don't include `target/tc377/startup/` and therefore still fail with `cannot find entry symbol _start` when the full build is run — **by design**. Tests are host-run binaries, not target-run. The `ctest` step is not a Phase 1.5b gate. Host smoke (`build_host`) remains 23/23 PASS.
+
+**Phase 5f (Mcu clock plan)** still a marker — `Mcu_InitClock` uses iLLD defaults; the 300/80/75 MHz plan must be rewritten against `IfxScuCcu_Config.clockDistribution.ccucon0..ccucon8` with oscilloscope verification (CAN_TS_001). Not a 1.5b gate either (1.5b is cross-compile only).
+
+**Next validation step:** `TARGET_VERIFICATION_CHECKLIST.md` Steps 1-10 — on-hardware flash + run verification on the HITEX TriBoard. Phase 1.5b gate is now cleared.
 
 ---
 

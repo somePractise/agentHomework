@@ -210,6 +210,31 @@ if(NOT DISABLE_TARGET_MCAL)
         mcal/TC3xx/Port/Port_iLLD_Adapter.c
         mcal/TC3xx/Pwm/Pwm.c
     )
+    # iLLD V1.21.0 driver sources — minimum set called by our adapters.
+    # Kept as an explicit list (not GLOB) so we can audit exactly which iLLD
+    # translation units enter the ASIL-B build. Safety-qualification scope
+    # expands this list per ADR-001 (iLLD is adapter-wrapped, not
+    # directly qualified — each .c added here needs a supplier assessment).
+    if(DEFINED iLLD_ROOT AND NOT iLLD_ROOT STREQUAL "")
+        list(APPEND MCAL_SOURCES
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Can/IfxCan_Can.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Std/IfxCan.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Scu/Std/IfxScuCcu.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Scu/Std/IfxScuWdt.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Port/Std/IfxPort.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Port/Io/IfxPort_Io.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Src/Std/IfxSrc.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Cpu/Std/IfxCpu.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Cpu/Irq/IfxCpu_Irq.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_PinMap/TC37xED/IfxCan_PinMap_TC37xED_LFBGA292.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_PinMap/TC37xED/IfxPort_PinMap_TC37xED_LFBGA292.c
+            # Integrator config tables (IfxCan_cfg_indexMap, IfxCpu_cfg_indexMap, …).
+            # Port uses a device-specific variant; Can and Cpu share the generic file.
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_Impl/IfxCan_cfg.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_Impl/IfxCpu_cfg.c
+            ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_Impl/IfxPort_cfg_TC37xED.c
+        )
+    endif()
 else()
     set(MCAL_SOURCES
         mcal/host_mock/Can_mock.c

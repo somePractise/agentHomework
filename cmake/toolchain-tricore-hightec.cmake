@@ -95,12 +95,6 @@ set(CMAKE_CXX_FLAGS_INIT "${_TC_FLAGS} -fno-exceptions -fno-rtti -fno-use-cxa-at
 # -Wpedantic is intentionally omitted: TriCore GCC uses GNU C extensions
 # (interrupt attributes, __builtin_tricore_*, etc.) that fail pedantic checks.
 
-# --- Linker flags -------------------------------------------------------------
-# --gc-sections : discard unused sections (requires -ffunction/data-sections above)
-# -nostartfiles : startup code is provided by target/tc377/startup/hightec/
-# -T            : linker script — set via TRICORE_LINKER_SCRIPT (see below)
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-Wl,--gc-sections -nostartfiles" CACHE STRING "")
-
 # --- Linker script ------------------------------------------------------------
 # Priority:
 #   1. User supplies -DTRICORE_LINKER_SCRIPT=<path>  (absolute or relative to source root)
@@ -113,14 +107,21 @@ if(NOT DEFINED TRICORE_LINKER_SCRIPT)
     set(TRICORE_LINKER_SCRIPT "${CMAKE_SOURCE_DIR}/target/tc377/tc377.ld")
 endif()
 
-# Append linker script to EXE linker flags at configure time.
-# The path is double-quoted because otherwise a space in the repo path (e.g.
-# "D:/Autosar VSCODe/target/tc377/tc377.ld") is split by the shell between
-# -Wl,-T,D:/Autosar and VSCODe/target/... and gcc sees two arguments. The
-# embedded quotes survive the Makefile layer and gcc strips them before
-# passing the path to ld.
+# --- Linker flags -------------------------------------------------------------
+# --gc-sections : discard unused sections (requires -ffunction/data-sections above)
+# -nostartfiles : startup code is provided by target/tc377/startup/hightec/
+# -T            : our TC377 linker script, double-quoted so a space in the repo
+#                 path ("D:/Autosar VSCODe/...") doesn't split into two args
+#                 at the Makefile shell layer.
+#
+# Built in one `set(CACHE)` call: a second `set(CMAKE_EXE_LINKER_FLAGS_INIT ...)`
+# appending `-Wl,-T,"..."` on top of the cache is not idempotent — CMake re-reads
+# the toolchain file during its internal try_compile passes and the `-T` would
+# be appended twice, producing "redeclaration of memory region" warnings and
+# merging both copies of the script in the final link.
 set(CMAKE_EXE_LINKER_FLAGS_INIT
-    "${CMAKE_EXE_LINKER_FLAGS_INIT} -Wl,-T,\"${TRICORE_LINKER_SCRIPT}\"")
+    "-Wl,--gc-sections -nostartfiles -Wl,-T,\"${TRICORE_LINKER_SCRIPT}\""
+    CACHE STRING "")
 
 # --- Search path configuration ------------------------------------------------
 # Programs (cmake, ninja, etc.) are host tools — never look in sysroot for them.
