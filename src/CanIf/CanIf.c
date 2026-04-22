@@ -13,8 +13,6 @@
 #include "CanTrcv_Cfg.h"
 #include "PduR.h"
 
-#include "../../mcal/TC3xx/Can/Can.h"
-
 static boolean CanIf_Initialized = FALSE;
 static CanIf_ControllerModeType CanIf_ControllerMode[CANIF_MAX_CONTROLLERS];
 static CanIf_PduModeType CanIf_PduMode[CANIF_MAX_CONTROLLERS];
