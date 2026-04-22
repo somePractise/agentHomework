@@ -16,6 +16,15 @@
  * returned by Mcu_GetCanClockFrequency().
  */
 
+/* ---- Target clock plan (HITEX KIT_A2G_TC377_5V_TRB_S) -------------------
+ * These constants mirror the divider settings computed by iLLD IfxScuCcu_init.
+ * If the PLL plan changes, update both Mcu_Cfg.c (IfxScuCcu_Config) AND here. */
+#define MCU_ILLD_CRYSTAL_HZ         20000000UL   /* XT1 oscillator            */
+#define MCU_ILLD_PLL_FREQ_HZ       300000000UL   /* fPLL  (N=30, P=2, K2=1)  */
+#define MCU_ILLD_CPU0_FREQ_HZ      300000000UL   /* fCPU0 (K1=1)             */
+#define MCU_ILLD_SPB_FREQ_HZ        75000000UL   /* fSPB  (SPBDIV=4)         */
+#define MCU_ILLD_CAN_FREQ_HZ        80000000UL   /* fCAN  (CCUCON1.CANDIV=0) */
+
 /* ---- iLLD headers -------------------------------------------------------- */
 #include "IfxScuCcu.h"           /* Clock Control Unit init    */
 #include "IfxScu_reg.h"          /* SCU register direct access */

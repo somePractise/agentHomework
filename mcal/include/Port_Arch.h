@@ -36,14 +36,20 @@
 #define PORT_E_PARAM_POINTER    0x10u
 
 /* ---- types --------------------------------------------------------------- */
-/* Encoding: upper byte = port number (0..n), lower byte = pin number (0..15) */
+/* Encoding: bits [15:4] = port number (0..40), bits [3:0] = pin number (0..15).
+ * Example: PORT_PIN_ID(20, 8) = (20<<4)|8 = 0x0148.
+ *   PORT_PIN_PORT(0x0148) = 0x0148>>4 = 20.
+ *   PORT_PIN_NUM(0x0148)  = 0x0148 & 0x0F = 8.
+ * Matches generated/Port/Port_Cfg.h — do not change independently. */
 typedef uint16 Port_PinType;
-#define PORT_PIN_ID(port, pin)  ((Port_PinType)(((port) << 8u) | ((pin) & 0x0Fu)))
-#define PORT_PIN_PORT(pin_id)   ((uint8)((pin_id) >> 8u))
+#define PORT_PIN_ID(port, pin)  ((Port_PinType)(((port) << 4u) | ((pin) & 0x0Fu)))
+#define PORT_PIN_PORT(pin_id)   ((uint8)((pin_id) >> 4u))
 #define PORT_PIN_NUM(pin_id)    ((uint8)((pin_id) & 0x0Fu))
 
 typedef uint8  Port_PinModeType;
-/* Mode values map to TC377 IOCR output/input modes */
+/* Mode values map to TC377 IOCR PC field (TC377 Reference Manual, §21 Port).
+ * ALT1..ALT7 select iLLD IfxPort_OutputIdx_alt1..alt7 respectively.
+ * Example: P20.8 CAN0_TXD = ALT1 (see iLLD IfxCan0_TXD0_P20_8_OUT PinMap). */
 #define PORT_PIN_MODE_DIO       0x00u   /* general-purpose I/O              */
 #define PORT_PIN_MODE_ALT1      0x01u   /* alternate function 1 (e.g. CAN)  */
 #define PORT_PIN_MODE_ALT2      0x02u

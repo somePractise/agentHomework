@@ -81,9 +81,10 @@ typedef struct {
     uint32            CanId;        /* CAN identifier (11- or 29-bit) */
     Can_HwHandleType  Hoh;          /* hardware object handle */
     uint8             ControllerId; /* controller index */
-    /* FIXME: legacy fields kept for ABI compat with current CanIf.c which has
-     * a pre-R24-11 CanIf_RxIndication(uint8 Hth, const Can_HwType*) signature.
-     * Remove when CanIf adopts R24-11: CanIf_RxIndication(const Can_HwType*, const PduInfoType*). */
+    /* DEPRECATED: length and sdu are kept for ABI compat with the pre-R24-11
+     * CanIf_RxIndication(uint8 Hth, const Can_HwType*) signature used by the
+     * current CanIf.c. Phase 3: introduce Can_Cbk.h; update CanIf to R24-11
+     * CanIf_RxIndication(const Can_HwType*, const PduInfoType*); remove these. */
     uint8             length;       /* payload length (0–64) */
     const uint8      *sdu;          /* payload pointer */
 } Can_HwType;
@@ -120,6 +121,22 @@ typedef struct {
     const Can_ControllerConfigType *ControllerConfig;
     uint8                           ControllerCount;
 } Can_ConfigType;
+
+/* =========================================================================
+ * API function declarations
+ * ========================================================================= */
+
+/* ---- callback registration (pre-R24-11; Phase 3: replace with Can_Cbk.h) - */
+typedef void (*Can_RxIndicationFuncType)(uint8 Hth, const Can_HwType *Mailbox);
+typedef void (*Can_TxConfirmationFuncType)(PduIdType CanTxPduId);
+typedef void (*Can_ControllerBusOffFuncType)(uint8 ControllerId);
+typedef void (*Can_ControllerModeIndicationFuncType)(uint8 ControllerId,
+                                                     uint8 ControllerMode);
+
+void Can_RegisterCallbacks(Can_RxIndicationFuncType         RxCb,
+                           Can_TxConfirmationFuncType       TxCb,
+                           Can_ControllerBusOffFuncType     BusOffCb,
+                           Can_ControllerModeIndicationFuncType ModeCb);
 
 /* =========================================================================
  * API function declarations

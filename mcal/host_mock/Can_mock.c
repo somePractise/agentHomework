@@ -18,3 +18,7 @@ void           Can_MainFunction_Write(void)                                     
 void           Can_MainFunction_BusOff(void)                                        { }
 void           Can_MainFunction_Mode(void)                                          { }
 void           Can_IsrHandler(uint8 id)                                             { (void)id; }
+void           Can_RegisterCallbacks(Can_RxIndicationFuncType rx, Can_TxConfirmationFuncType tx,
+                                     Can_ControllerBusOffFuncType busoff,
+                                     Can_ControllerModeIndicationFuncType mode)
+               { (void)rx; (void)tx; (void)busoff; (void)mode; }

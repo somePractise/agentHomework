@@ -13,9 +13,11 @@
  * Bus-off notification chain: iLLD ISR → CanIf_ControllerBusOff (not CanSM directly).
  * CanSM is notified by CanIf after CanIf_ControllerBusOff.
  *
- * Bit timing (80 MHz fCAN):
+ * Bit timing (80 MHz fCAN) — SAFETY-RELEVANT parameter (ISO 26262 Part 6):
  *   Nominal 500 kbps : BRP=0, NTSEG1=126, NTSEG2=31, NSJW=15  (SP=80%)
  *   Data    2 Mbps   : BRP=0, DTSEG1=30,  DTSEG2=7,  DSJW=7   (SP=80%)
+ *   Any change requires re-verification of CAN network timing (CAN_TS_001).
+ *   Prescaler=0 in Can_Cfg.c means iLLD computes NBTP/DBTP from BaudRate kbps.
  */
 
 /* ---- iLLD headers (external dependency, not redistributed) --------------- */
@@ -28,14 +30,13 @@
 #include "Can_iLLD_Adapter.h"
 #include "Det.h"
 
-/* CanIf callback forward declarations.
- * CanIf.h is NOT included here because it pulls in mcal/TC3xx/Can/Can.h which
- * redefines types already defined by Can_Arch.h (included via Can_iLLD_Adapter.h).
- * FIXME: Phase 3 — introduce Can_Cbk.h seam header; update CanIf to R24-11 API. */
-extern void CanIf_RxIndication(uint8 Hth, const Can_HwType *Mailbox);
-extern void CanIf_TxConfirmation(PduIdType CanTxPduId);
-extern void CanIf_ControllerBusOff(uint8 ControllerId);
-extern void CanIf_ControllerModeIndication(uint8 ControllerId, uint8 ControllerMode);
+/* CanIf callbacks — registered at runtime by CanIf_Init via Can_RegisterCallbacks().
+ * Indirect dispatch avoids including CanIf.h (which pulls old Can.h → type clash).
+ * Phase 3: introduce Can_Cbk.h seam + R24-11 CanIf_RxIndication signature. */
+static Can_RxIndicationFuncType             Can_iLLD_RxCb     = NULL_PTR;
+static Can_TxConfirmationFuncType           Can_iLLD_TxCb     = NULL_PTR;
+static Can_ControllerBusOffFuncType         Can_iLLD_BusOffCb = NULL_PTR;
+static Can_ControllerModeIndicationFuncType Can_iLLD_ModeCb   = NULL_PTR;
 
 /* =========================================================================
  * Board-specific pin assignments — edit per physical schematic
@@ -69,6 +70,21 @@ typedef struct {
 static Can_iLLD_ControllerType  Can_iLLD_Ctrl[CAN_ILLD_MAX_CONTROLLERS];
 static const Can_ConfigType    *Can_iLLD_ConfigPtr = NULL_PTR;
 static boolean                  Can_iLLD_Initialized = FALSE;
+
+/* =========================================================================
+ * Can_RegisterCallbacks
+ * Called by CanIf_Init to wire the upper-layer notification functions.
+ * ========================================================================= */
+void Can_RegisterCallbacks(Can_RxIndicationFuncType         RxCb,
+                           Can_TxConfirmationFuncType       TxCb,
+                           Can_ControllerBusOffFuncType     BusOffCb,
+                           Can_ControllerModeIndicationFuncType ModeCb)
+{
+    Can_iLLD_RxCb     = RxCb;
+    Can_iLLD_TxCb     = TxCb;
+    Can_iLLD_BusOffCb = BusOffCb;
+    Can_iLLD_ModeCb   = ModeCb;
+}
 
 /* =========================================================================
  * Internal helpers
@@ -171,7 +187,9 @@ void Can_Init(const Can_ConfigType *ConfigPtr)
         nodeCfg.pins = (IfxCan_Can_Pins *)&can0Pins;
 
         /* ---- Message RAM layout ----------------------------------------- */
-        /* Tx: CAN_ILLD_TX_BUFFERS dedicated buffers, no Tx FIFO/queue */
+        /* Tx: CAN_ILLD_TX_BUFFERS (=4) dedicated buffers, no Tx FIFO/queue.
+         * 4 slots chosen to match the CanIf HTH table (one HTH per PDU class).
+         * Phase 3: increase to 8 if Tp segmentation adds concurrent frames. */
         nodeCfg.messageRAM.txBuffersStartAddress    = 0u;    /* offset in RAM */
         nodeCfg.messageRAM.txFifoQueueStartAddress  =
             nodeCfg.messageRAM.txBuffersStartAddress +
@@ -288,7 +306,9 @@ Std_ReturnType Can_SetControllerMode(uint8 ControllerId,
     }
 
     if (ret == E_OK) {
-        CanIf_ControllerModeIndication(ControllerId, (uint8)st->state);
+        if (Can_iLLD_ModeCb != NULL_PTR) {
+            Can_iLLD_ModeCb(ControllerId, (uint8)st->state);
+        }
     }
     return ret;
 }
@@ -540,7 +560,9 @@ void Can_MainFunction_Read(void)
         mailbox.length = Can_iLLD_DlcToLen((uint8)rxMsg.dataLengthCode);
         mailbox.sdu    = (const uint8 *)rxData;
 
-        CanIf_RxIndication(0u /*Hth*/, &mailbox);
+        if (Can_iLLD_RxCb != NULL_PTR) {
+            Can_iLLD_RxCb(0u /*Hth*/, &mailbox);
+        }
     }
 }
 
@@ -560,7 +582,9 @@ void Can_MainFunction_Write(void)
             if (IfxCan_Can_isTransmissionCompleted(&st->node, (IfxCan_Can_TxBufferIndex)i) == TRUE) {
                 PduIdType handle = st->txPduHandle[i];
                 st->txPduValid[i] = FALSE;
-                CanIf_TxConfirmation(handle);
+                if (Can_iLLD_TxCb != NULL_PTR) {
+                    Can_iLLD_TxCb(handle);
+                }
             }
         }
     }
@@ -581,7 +605,9 @@ void Can_MainFunction_BusOff(void)
     Ifx_CAN_N_PSR psr = IfxCan_Can_getNodeProtocolStatus(&st->node);
     if (psr.B.BO != 0u) {
         st->state = CAN_CS_STOPPED;
-        CanIf_ControllerBusOff(0u);
+        if (Can_iLLD_BusOffCb != NULL_PTR) {
+            Can_iLLD_BusOffCb(0u);
+        }
     }
 }
 
@@ -617,18 +643,38 @@ void Can_IsrHandler(uint8 ControllerId)
     /* Read and clear interrupt register */
     Ifx_CAN_N_IR ir = IfxCan_Can_getAndClearNodeInterruptStatus(&st->node);
 
-    /* Bus-off: notify CanIf, set state to STOPPED */
+    /* Bus-off: notify upper layer, set state to STOPPED */
     if (ir.B.BO != 0u) {
         st->state = CAN_CS_STOPPED;
-        CanIf_ControllerBusOff(ControllerId);
+        if (Can_iLLD_BusOffCb != NULL_PTR) {
+            Can_iLLD_BusOffCb(ControllerId);
+        }
     }
 
-    /* Rx: drain FIFO0 */
+    /* Rx FIFO0 message lost — overrun, silently dropped by HW */
+    if (ir.B.RF0L != 0u) {
+        Det_ReportError(CAN_MODULE_ID, ControllerId,
+                        CAN_MAIN_FUNCTION_READ_API_ID, CAN_E_DATALOST);
+    }
+
+    /* Rx FIFO0 full — next message will be dropped (blocking mode) */
+    if (ir.B.RF0F != 0u) {
+        Det_ReportError(CAN_MODULE_ID, ControllerId,
+                        CAN_MAIN_FUNCTION_READ_API_ID, CAN_E_DATALOST);
+    }
+
+    /* Message RAM access failure — hardware or config error */
+    if (ir.B.MRAF != 0u) {
+        Det_ReportError(CAN_MODULE_ID, ControllerId,
+                        CAN_MAIN_FUNCTION_READ_API_ID, CAN_E_TIMEOUT);
+    }
+
+    /* Rx: drain FIFO0 on new message */
     if (ir.B.RF0N != 0u) {
         Can_MainFunction_Read();
     }
 
-    /* Tx: check completion flags */
+    /* Tx: scan for completed transmissions */
     if (ir.B.TC != 0u) {
         Can_MainFunction_Write();
     }

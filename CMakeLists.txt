@@ -97,7 +97,8 @@ include_directories(
 )
 
 # iLLD integration: only when -DiLLD_ROOT=<path> is provided (target builds).
-# The iLLD headers are system headers — suppress all warnings from them.
+# SYSTEM suppresses all compiler warnings from iLLD vendor headers (TriCore
+# GCC extensions, anonymous structs, etc.) that are not our code to fix.
 if(DEFINED iLLD_ROOT)
     include_directories(SYSTEM
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore
