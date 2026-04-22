@@ -107,16 +107,54 @@ sources and host mocks are TriCore-clean before the full iLLD build.
 | 1.5b-compile result | **PASS (compile-only)** |
 | Full 1.5b result | PENDING — needs iLLD V1.21.0 (github.com/Infineon/illd_release_tc3x @ a6ec6bb per `mcal/TC3xx/.iLLD_version`) |
 
-#### 1.5b full run — recorded after iLLD lands
+#### 1.5b full-target first attempt (2026-04-22, iLLD V1.21.0 installed)
+
+Full target build: `DISABLE_TARGET_MCAL=OFF` + `iLLD_ROOT=third_party/illd_release_tc3x` @ commit a6ec6bb (BSL-1.0, pinned per `mcal/TC3xx/.iLLD_version`). **FAIL — does not produce `app.elf`.** Uncovered substantive drift between our repo and V1.21.0. This is the first time the target BSW has ever been cross-compiled against iLLD on any PC.
+
+| Field | Value |
+|---|---|
+| Date | 2026-04-22 |
+| Operator | daniel.turcu |
+| HighTec GCC version | tricore-gcc 4.9.4 (HDP-v4.9.3.0-infineon-1.0-fb21a99) |
+| iLLD version | V1.21.0 @ a6ec6bb (github.com/Infineon/illd_release_tc3x) |
+| Configure | PASS |
+| Objects compiled | **152** (majority of BSW + Dem + CanTp + CanSM + generated configs) |
+| `app.elf` produced | **NO** — autosar_bsw library link never reached |
+| Result (PASS/FAIL) | **FAIL — not green** |
+
+**Remaining compile blockers (grouped):**
+
+1. **iLLD API drift in `Can_iLLD_Adapter.c` (~35 unique errors).** The adapter was written against an older iLLD. V1.21.0 renamed struct fields and enums:
+   - `IfxCan_Can_NodeConfig.fdConfig` (5 refs)
+   - `IfxCan_MessageRAM.{txFifoQueueStartAddress, txBuffers, txFifoQueueSize, txBufferDataFieldSize, rxFifo0Size, rxFifo0DataFieldSize, rxFifo0OperatingMode}`
+   - `IfxCan_Can_InterruptConfig.{rxFifo0NewMessage, transmissionCompleted, busOffStatus}`
+   - `IfxCan_Can_Message` type, `IfxCan_Can_TxBufferIndex` type
+   - `IfxCan_NodeOperatingMode_normal` / `_initialisation` enum values
+   - `IfxCan0_TXD0_P20_8_OUT` / `IfxCan0_RXD0_P20_7_IN` pin enums
+2. **iLLD API drift in `Mcu_iLLD_Adapter.c` (~6 unique errors).** `IfxScuCcu_Config` lost members `sysPll`, `cpuFrequency`, `spbFrequency`. `IfxScuCcu_PllInputClockSelection_XT` renamed.
+3. **Adc type contract gap (~10 errors).** `generated/Adc/Adc_Cfg.{h,c}` references `Adc_ConfigType`, `Adc_GroupType`, `Adc_ValueGroupType`, `Adc_ChannelConfigType`, `Adc_GroupConfigType` — none declared in `src/Adc/Adc.h`. The Adc module has no `Adc_Arch.h` seam like Can/Mcu; the generator output and the driver contract are not aligned.
+4. **Board-integrator gaps in `src/App/App.c` (4 errors).** `DIO_CHANNEL_LED4`, `DIO_CHANNEL_BUTTON0`, `DIO_LEVEL_LOW` undefined — these are board-aliases no config currently emits. `Adc_GroupType` follows from (3).
+5. **`EcuM_Init` calls `Adc_Init` with the wrong arg count** — falls out of (3) once Adc contract is settled.
+
+**What landed in this run (commit preparation, uncommitted in this session):**
+
+- ComM: deleted `src/ComM/ComM_skeleton.c` + dropped from BSW_SOURCES. Stale skeleton with `void ComM_Init(void)` / `int ComM_RequestComMode(ComM_ModeType)` that conflicted with the R24-11 contract in `ComM.h`. Host tests never exercised it (autosar_bsw library is target-only).
+- Crypto: rewrote `src/Crypto/Crypto.h` to remove a botched double `#ifndef CRYPTO_H` block that hid the full stub API behind a minimal one. `Crypto.c` signatures now resolve.
+- Csm: same double-guard fix in `src/Csm/Csm.h`.
+- iLLD integrator config: added `mcal/TC3xx/iLLD_config/Ifx_Cfg.h` (adapted from iLLD BaseFramework_TC37AED under BSL-1.0), set `DEVICE_TC37XED=1` + `IFX_PIN_PACKAGE_LFBGA292=1` + `IFX_CFG_SCU_XTAL_FREQUENCY=20 MHz`.
+- CMakeLists: iLLD include layout updated to V1.21.0 (SFR at `src/BaseSw/Infra/Sfr/TC37xED`, Platform at `src/BaseSw/Infra/Platform`, device-specific PinMap subdir added); `mcal/TC3xx/iLLD_config` added to includes.
+
+**Disposition:** 1.5b full green needs dedicated time to update both `*_iLLD_Adapter.c` files against V1.21.0, plus Adc_Arch.h + Adc generator alignment, plus board aliases. Not achievable inline with the toolchain bring-up task. Tracked in memory `project_miniautosar_pending.md`.
+
+#### 1.5b full run — re-record when adapter + Adc fixes land
 
 | Field | Value |
 |---|---|
 | Date | |
-| HighTec GCC version | |
-| iLLD version | |
-| Exit code | |
-| Warning count | |
+| Objects compiled | |
+| Link result | |
 | ELF confirmed TriCore (`file app.elf`) | |
+| Warning count | |
 | Result (PASS/FAIL) | |
 
 ---

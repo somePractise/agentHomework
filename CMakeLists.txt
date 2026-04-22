@@ -104,22 +104,33 @@ include_directories(
 # entry passes DEFINED but leaves the path empty, which would configure OK and
 # blow up at compile. Require a non-empty value.
 if(DEFINED iLLD_ROOT AND NOT iLLD_ROOT STREQUAL "")
+    # iLLD V1.21.0 (github.com/Infineon/illd_release_tc3x @ a6ec6bb) layout.
+    # _PinMap is flat at Tricore/_PinMap (not per-module). SFR + Platform live
+    # under src/BaseSw/Infra, NOT under iLLD/TC3xx/Infra. Targeting TC37xED
+    # (HITEX KIT_A2G_TC377_5V_TRB_S TriBoard uses the ED variant).
+    # mcal/TC3xx/iLLD_config hosts our project-side Ifx_Cfg.h — iLLD's
+    # *_cfg.h headers include it unconditionally and the drop does not
+    # supply a default.
+    include_directories(
+        ${CMAKE_SOURCE_DIR}/mcal/TC3xx/iLLD_config
+    )
     include_directories(SYSTEM
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Can
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/Std
-        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Can/_PinMap
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Port/Std
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Scu/Std
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Src/Std
         ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/Cpu/Std
-        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Infra/Sfr/TC37AED/_Reg
-        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Infra/Sfr/TC37AED/_PinMap
-        ${iLLD_ROOT}/src/BaseSw/Platform
-        ${iLLD_ROOT}/src/BaseSw/Infra
+        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_PinMap
+        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_PinMap/TC37xED
+        ${iLLD_ROOT}/src/BaseSw/iLLD/TC3xx/Tricore/_Lib
+        ${iLLD_ROOT}/src/BaseSw/Infra/Sfr/TC37xED
+        ${iLLD_ROOT}/src/BaseSw/Infra/Platform
+        ${iLLD_ROOT}/src/BaseSw/Infra/Ssw
         ${iLLD_ROOT}/src/BaseSw/Service/CpuGeneric
     )
-    message(STATUS "iLLD_ROOT set to ${iLLD_ROOT} — iLLD headers included")
+    message(STATUS "iLLD_ROOT set to ${iLLD_ROOT} — iLLD headers included (V1.21.0 layout)")
 else()
     if(NOT DISABLE_TARGET_MCAL)
         # Fail early: without iLLD_ROOT the target MCAL sources reference
@@ -146,7 +157,6 @@ set(BSW_SOURCES
     src/CanTrcv/CanTrcv.c
     src/Com/Com.c
     src/ComM/ComM.c
-    src/ComM/ComM_skeleton.c
     src/CryIf/CryIf.c
     src/Crypto/Crypto.c
     src/Csm/Csm.c
