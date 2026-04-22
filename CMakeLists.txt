@@ -28,16 +28,6 @@ endif()
 # Option to disable target MCAL sources and use host mocks for CI/host testing
 option(DISABLE_TARGET_MCAL "Disable target MCAL sources and use host mocks" OFF)
 
-# Legacy pre-R24-11 CAN + MCU skeletons (src/Can/Can_Bsw.{c,h},
-# mcal/TC3xx/Can/Can.{c,h}, src/Mcu/Mcu.{c,h}, unit_mcal_can, unit_mcu).
-# Kept in the tree for historical reference but EXCLUDED from the default
-# build: the legacy Mcu_ConfigType / Can_HwType flat layouts conflict with
-# the R24-11 *_Arch.h types used by the iLLD adapters + CanIf after Phase 3.
-# Enable only if you know why you need it (historical test resurrection).
-option(ENABLE_LEGACY_CAN_SKELETON
-       "Compile legacy pre-R24-11 CAN + MCU skeletons (incompatible with R24-11 *_Arch.h)"
-       OFF)
-
 # Include directories (generated configs first)
 include_directories(
     ${CMAKE_SOURCE_DIR}/generated
@@ -190,18 +180,6 @@ if(NOT DISABLE_TARGET_MCAL)
         src/Board/Board.c
         src/Adc/Adc.c
     )
-endif()
-
-# Legacy skeletons (opt-in only — see ENABLE_LEGACY_CAN_SKELETON option).
-# These .c files use pre-R24-11 Can.h / Mcu.h flat types that conflict with
-# the Arch.h types used by the iLLD adapters in a single TU.
-if(ENABLE_LEGACY_CAN_SKELETON)
-    list(APPEND BSW_SOURCES
-        src/Can/Can_Bsw.c
-        src/Mcu/Mcu.c
-    )
-    message(STATUS "ENABLE_LEGACY_CAN_SKELETON=ON — building legacy Can_Bsw.c + Mcu.c "
-                   "(uses pre-R24-11 Can.h/Mcu.h types)")
 endif()
 
 # Generated config sources — GLOB is intentional here: these files are produced

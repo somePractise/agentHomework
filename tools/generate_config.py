@@ -1043,14 +1043,20 @@ def generate_can(module, outdir):
 /**
  * @file Can_Cfg.h
  * @brief CAN Driver - Configuration Header
- * @details Generated from ARXML
+ * @details Generated from ARXML. R24-11: uses Can_Arch.h types (nested
+ *          Can_BitTimingType for Nominal + Data) rather than the pre-R24-11
+ *          flat Can_ControllerConfigType from the legacy mcal/TC3xx/Can/Can.h.
  */
 
 #ifndef CAN_CFG_H
 #define CAN_CFG_H
 
 #include "Std_Types.h"
-#include "Can.h"
+/* R24-11: Can_ConfigType + Can_ControllerConfigType come from the MCAL seam.
+ * Do NOT switch this back to "Can.h": that header defines a flat
+ * Can_ControllerConfigType that is bit-incompatible with Can_Arch.h, and
+ * pulling both into the same TU triggers a hard redefinition error. */
+#include "Can_Arch.h"
 
 #define CAN_VENDOR_ID           0x01u
 #define CAN_MAX_CONTROLLERS     {len(controllers) or 1}u
@@ -1070,29 +1076,55 @@ extern const Can_ConfigType Can_Config;
 #endif /* CAN_CFG_H */
 """
 
+    # R24-11 Can_ControllerConfigType is nested:
+    #   { ControllerId, Nominal{BaudRate kbps, Prescaler, PropSeg, PhaseSeg1,
+    #     PhaseSeg2, SyncJumpWidth}, Data{...}, CanFdEnabled, CanFdBitRateSwitch }
+    # The ARXML feeds baud in bps (e.g. 500000); R24-11 BaudRate is uint16 kbps.
     entries = []
     for ctrl in controllers:
-        fd = "1u" if ctrl["fd"] else "0u"
-        brs = "1u" if ctrl["brs"] else "0u"
+        fd = "TRUE" if ctrl["fd"] else "FALSE"
+        brs = "TRUE" if ctrl["brs"] else "FALSE"
+        nominal_kbps = (ctrl["baud"] + 500) // 1000      # bps -> kbps rounded
+        data_kbps    = (ctrl["data_baud"] + 500) // 1000
         entries.append(
-            f"    {{ {ctrl['id']}u, {ctrl['baud']}u, {ctrl['sample']}u, {ctrl['sjw']}u, "
-            f"{ctrl['prop']}u, {ctrl['ps1']}u, {ctrl['ps2']}u, {ctrl['prescaler']}u, "
-            f"{fd}, {brs}, {ctrl['data_baud']}u, {ctrl['data_sample']}u, "
-            f"{ctrl['data_sjw']}u, {ctrl['data_prop']}u, {ctrl['data_ps1']}u, "
-            f"{ctrl['data_ps2']}u, {ctrl['data_prescaler']}u }},"
+            f"    {{\n"
+            f"        .ControllerId = {ctrl['id']}u,\n"
+            f"        .Nominal = {{\n"
+            f"            .BaudRate      = {nominal_kbps}u,\n"
+            f"            .Prescaler     = {ctrl['prescaler']}u,\n"
+            f"            .PropSeg       = {ctrl['prop']}u,\n"
+            f"            .PhaseSeg1     = {ctrl['ps1']}u,\n"
+            f"            .PhaseSeg2     = {ctrl['ps2']}u,\n"
+            f"            .SyncJumpWidth = {ctrl['sjw']}u,\n"
+            f"        }},\n"
+            f"        .Data = {{\n"
+            f"            .BaudRate      = {data_kbps}u,\n"
+            f"            .Prescaler     = {ctrl['data_prescaler']}u,\n"
+            f"            .PropSeg       = {ctrl['data_prop']}u,\n"
+            f"            .PhaseSeg1     = {ctrl['data_ps1']}u,\n"
+            f"            .PhaseSeg2     = {ctrl['data_ps2']}u,\n"
+            f"            .SyncJumpWidth = {ctrl['data_sjw']}u,\n"
+            f"        }},\n"
+            f"        .CanFdEnabled       = {fd},\n"
+            f"        .CanFdBitRateSwitch = {brs},\n"
+            f"    }},"
         )
 
     cfile = f"""\
 #include "Can_Cfg.h"
-#include "Can.h"
+#include "Can_Arch.h"
 
+/* R24-11 Can_ControllerConfigType (nested Nominal/Data bit-timing). The old
+ * pre-R24-11 flat structure is NOT emitted here - Phase 3 migrated the MCAL
+ * to Can_Arch.h. BaudRate is uint16 in kbps; the ARXML bps value is divided
+ * by 1000 above to fit the narrower type. */
 static const Can_ControllerConfigType Can_Controllers[] = {{
 {os.linesep.join(entries)}
 }};
 
 const Can_ConfigType Can_Config = {{
-    Can_Controllers,
-    (uint8)(sizeof(Can_Controllers) / sizeof(Can_Controllers[0]))
+    .ControllerConfig = Can_Controllers,
+    .ControllerCount  = (uint8)(sizeof(Can_Controllers) / sizeof(Can_Controllers[0]))
 }};
 """
     write_file(os.path.join(outdir, "Can", "Can_Cfg.h"), header)
@@ -1100,49 +1132,75 @@ const Can_ConfigType Can_Config = {{
 
 
 def generate_mcu(module, outdir):
-    clocks = []
+    # R24-11 Mcu_ClockSettingConfigType is a named triple (PllFreqHz,
+    # CanClockHz, PeriphClockHz) rather than the pre-R24-11 flat pair
+    # (ClockSource, ClockFrequency). We extract the three frequencies by
+    # SOURCE tag from the ARXML and fall back to TC377 defaults (matching
+    # mcal/TC3xx/Mcu/Mcu_iLLD_Adapter.c: fPLL=300 MHz, fCAN=80 MHz, fSPB=75 MHz)
+    # when a given clock is absent from the ARXML.
+    pll_hz    = 300000000
+    can_hz    =  80000000
+    periph_hz =  75000000
     for clk in iter_children(module, "CLOCKS", "CLOCK"):
-        clocks.append({
-            "source": clk.get("SOURCE", "FOSC"),
-            "freq": parse_int(clk.get("FREQUENCY", "0")),
-        })
+        src  = (clk.get("SOURCE", "") or "").upper()
+        freq = parse_int(clk.get("FREQUENCY", "0"))
+        if freq <= 0:
+            continue
+        if src in ("FPLL", "PLL"):
+            pll_hz = freq
+        elif src in ("FCAN", "CAN"):
+            can_hz = freq
+        elif src in ("FSPB", "SPB", "FPERIPH", "PERIPH"):
+            periph_hz = freq
+        # FOSC / FBACK are informational only for the iLLD adapter and are
+        # not part of the R24-11 Mcu_ClockSettingConfigType contract.
 
     header = f"""\
 /**
  * @file Mcu_Cfg.h
  * @brief Microcontroller Driver - Configuration Header
- * @details Generated from ARXML
+ * @details Generated from ARXML. R24-11: uses Mcu_Arch.h's nested
+ *          Mcu_ClockSettingConfigType (PllFreqHz, CanClockHz, PeriphClockHz),
+ *          not the pre-R24-11 flat Mcu_ClockConfigType (ClockSource, Freq).
  */
 
 #ifndef MCU_CFG_H
 #define MCU_CFG_H
 
 #include "Std_Types.h"
-#include "Mcu.h"
+/* R24-11: Mcu_ConfigType + Mcu_ClockSettingConfigType come from the MCAL seam.
+ * Do NOT switch this back to "Mcu.h": that header defines a flat
+ * Mcu_ClockConfigType which is bit-incompatible with the Arch.h layout. */
+#include "Mcu_Arch.h"
 
-#define MCU_VENDOR_ID           0x01u
-#define MCU_MAX_CLOCKS          {len(clocks)}u
+#define MCU_VENDOR_ID              0x01u
+#define MCU_MAX_CLOCK_SETTINGS     1u
 
 extern const Mcu_ConfigType Mcu_Config;
 
 #endif /* MCU_CFG_H */
 """
 
-    entries = []
-    for clk in clocks:
-        entries.append(f"    {{ MCU_CLOCK_{clk['source']}, {clk['freq']}u }},")
-
     cfile = f"""\
 #include "Mcu_Cfg.h"
-#include "Mcu.h"
+#include "Mcu_Arch.h"
 
-static const Mcu_ClockConfigType Mcu_ClockConfigs[] = {{
-{os.linesep.join(entries)}
+/* R24-11 Mcu_ClockSettingConfigType. The ARXML feeds individual clock
+ * frequencies by SOURCE tag (FPLL/FCAN/FSPB); those are grouped here into
+ * one ClockSetting consumed by Mcu_InitClock + Mcu_DistributePllClock.
+ * Values match the iLLD adapter clock plan for TC377. */
+static const Mcu_ClockSettingConfigType Mcu_ClockSettings[] = {{
+    {{
+        .PllFreqHz     = {pll_hz}u,
+        .CanClockHz    = {can_hz}u,
+        .PeriphClockHz = {periph_hz}u,
+    }},
 }};
 
 const Mcu_ConfigType Mcu_Config = {{
-    Mcu_ClockConfigs,
-    (uint8)(sizeof(Mcu_ClockConfigs) / sizeof(Mcu_ClockConfigs[0]))
+    .ClockSettingConfig  = Mcu_ClockSettings,
+    .ClockSettingCount   = (uint8)(sizeof(Mcu_ClockSettings) / sizeof(Mcu_ClockSettings[0])),
+    .DefaultClockSetting = 0u,
 }};
 """
     write_file(os.path.join(outdir, "Mcu", "Mcu_Cfg.h"), header)

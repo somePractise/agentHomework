@@ -1,16 +1,18 @@
 /**
  * @file Mcu_Cfg.h
  * @brief Microcontroller Driver - Configuration Header
- * @details Generated from ARXML
+ * @details Generated from ARXML. R24-11: uses Mcu_Arch.h's nested
+ *          Mcu_ClockSettingConfigType (PllFreqHz, CanClockHz, PeriphClockHz),
+ *          not the pre-R24-11 flat Mcu_ClockConfigType (ClockSource, Freq).
  */
 
 #ifndef MCU_CFG_H
 #define MCU_CFG_H
 
 #include "Std_Types.h"
-/* R24-11: Mcu_ConfigType / Mcu_ClockSettingConfigType come from the MCAL seam
- * (Mcu_Arch.h), not the pre-R24-11 src/Mcu/Mcu.h. The generated Mcu_Cfg.c
- * initializer uses the nested {PllFreqHz, CanClockHz, PeriphClockHz} layout. */
+/* R24-11: Mcu_ConfigType + Mcu_ClockSettingConfigType come from the MCAL seam.
+ * Do NOT switch this back to "Mcu.h": that header defines a flat
+ * Mcu_ClockConfigType which is bit-incompatible with the Arch.h layout. */
 #include "Mcu_Arch.h"
 
 #define MCU_VENDOR_ID              0x01u

@@ -2,10 +2,18 @@
 <AUTOSAR>
   <ECUC>
     <MODULE SHORT-NAME="Mcu">
+      <!-- Clock plan for HITEX KIT_A2G_TC377_5V_TRB_S, matches
+           mcal/TC3xx/Mcu/Mcu_iLLD_Adapter.c (N=30, P=2, K2=1 from 20 MHz XT1).
+           FOSC / FBACK are informational only; the R24-11 seam consumes
+           FPLL / FCAN / FSPB. Changing any of the three frequencies requires
+           re-verification of CAN bit timing (CAN_TS_001) and any peripheral
+           that derives from fSPB. -->
       <CLOCKS>
-        <CLOCK SOURCE="FOSC" FREQUENCY="20000000" />
-        <CLOCK SOURCE="FPLL" FREQUENCY="200000000" />
+        <CLOCK SOURCE="FOSC"  FREQUENCY="20000000"  />
         <CLOCK SOURCE="FBACK" FREQUENCY="100000000" />
+        <CLOCK SOURCE="FPLL"  FREQUENCY="300000000" />
+        <CLOCK SOURCE="FCAN"  FREQUENCY="80000000"  />
+        <CLOCK SOURCE="FSPB"  FREQUENCY="75000000"  />
       </CLOCKS>
     </MODULE>
   </ECUC>
