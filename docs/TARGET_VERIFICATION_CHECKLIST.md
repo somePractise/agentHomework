@@ -146,6 +146,32 @@ Full target build: `DISABLE_TARGET_MCAL=OFF` + `iLLD_ROOT=third_party/illd_relea
 
 **Disposition:** 1.5b full green needs dedicated time to update both `*_iLLD_Adapter.c` files against V1.21.0, plus Adc_Arch.h + Adc generator alignment, plus board aliases. Not achievable inline with the toolchain bring-up task. Tracked in memory `project_miniautosar_pending.md`.
 
+#### 1.5b second attempt (2026-04-22, post-iLLD-adapter rewrite)
+
+iLLD adapters ported to V1.21.0 + BSW header-guard fixes landed. **`libautosar_bsw.a` now links clean for TC377 — first time ever.** 155 objects cross-compile, zero BSW/MCAL compile errors. `app.elf` still blocked on two separate issues (both pre-existing, unmasked now that iLLD compiles):
+
+| Field | Value |
+|---|---|
+| Date | 2026-04-22 |
+| HighTec GCC version | tricore-gcc 4.9.4 (HDP-v4.9.3.0-infineon-1.0-fb21a99) |
+| iLLD version | V1.21.0 @ a6ec6bb |
+| autosar_bsw library | **BUILT** — 155/155 compile clean, `libautosar_bsw.a` produced |
+| `app.elf` | **NOT produced** — link blocked on startup-code + linker-script issues below |
+
+**Remaining blockers (post-iLLD, pre-`app.elf`):**
+
+1. **`target/tc377/startup/hightec/startup_tc377.S` assembly syntax incompatible with HighTec binutils.** Three identical errors: `Opcode/operand mismatch: mov.a sp,%a15` at lines 13, 23, 31. TriCore address-to-address move is `mov.aa sp, a15` (no `%`, three-letter opcode), not `mov.a sp, %a15`. The `.S` files look like they were written against a different TriCore assembler dialect (Tasking ctc? older GNU?). Fix: audit all three stack-init sites in `startup_tc377.S` against HighTec's TriCore assembly reference and rewrite with `mov.aa`, matching the SP (`a10`) / `a11` / `a15` conventions documented in ADR-002.
+2. **`tc377.ld:64-74` redeclares memory regions already defined by HighTec's built-in linker spec.** Warnings: redeclaration of `PFLASH0`, `PFLASH1`, `DSPR0`, `PSPR0`, `LMU`. The hard failure is `error: app section \`.cpu2_stubs\` will not fit in region \`LMU\`` — `.cpu2_stubs` is getting allocated despite only CPU0 being initialised, and LMU sizing in `tc377.ld` is smaller than the cumulative stub allocation. Fix path: either pass `-nostdlib` to the linker to suppress the built-in regions (ADR-002 decision needed) or align `tc377.ld` memory regions with HighTec's expected layout.
+
+These are startup/link-script issues entirely independent of BSW or iLLD correctness.
+
+**Option-A deliverable landed in commit (to follow this edit):**
+- `Can_iLLD_Adapter.c` rewritten for V1.21.0 (~35 errors cleared). Renames: `IfxCan_Can_Message` → `IfxCan_Message`; `.fdConfig.*` → `.frame.{type,mode}` + `.fastBaudRate.*`; `MessageRAM` sizing moved to `.txConfig` + `.rxConfig`; `interruptConfig.{rxFifo0NewMessage,transmissionCompleted,busOffStatus}` → `.{rxf0n,traco,boff}`; `IfxCan0_{TXD0,RXD0}_P20_{8,7}_{OUT,IN}` → `IfxCan_{TXD00_P20_8_OUT,RXD00B_P20_7_IN}`. Mode transitions via `IfxCan_Node_setInitialisation`. Rx FIFO0 drain via `IfxCan_Node_getRxFifo0FillLevel` + `getRxFifo0GetIndex` + `readFromRxFifo0=TRUE`. Tx completion via `IfxCan_Node_isTxBufferTransmissionOccured`. Register-direct PSR/ECR/IR access replaces the dropped `IfxCan_Can_getNode*Status` helpers. Interrupt enable/disable via M_CAN IE-register snapshot (ABI drop of `IfxCan_Can_{enable,disable}NodeInterrupts`).
+- `Mcu_iLLD_Adapter.c`: `IfxScuCcu_Config` lost `.sysPll / .cpuFrequency / .spbFrequency` (V1.21.0 moved to raw CCUCON-register config). Stubbed with `IfxScuCcu_initConfig` defaults + a `TODO(1.5b-clock-plan)` for Phase 5f (safety-relevant — CAN bit-timing derives from fCAN, so the clock plan rewrite requires oscilloscope-based re-verification of CAN_TS_001).
+- `src/Adc/Adc.h` + `src/Dio/Dio.h`: same double-`#ifndef GUARD` bug as Crypto.h/Csm.h — first guard hid the fuller MCAL API behind a minimal BSW stub. Rewrote both as pure MCAL-forwarding wrappers (`ADC_BSW_H` / `DIO_BSW_H` guards) so `DIO_CHANNEL_LED4`, `DIO_LEVEL_LOW`, `Adc_ConfigType`, `Adc_GroupType`, etc. resolve when callers include `"Adc.h"` / `"Dio.h"`.
+- `src/Adc/Adc.c`: deleted. Pre-MCAL stub (`Adc_Init(void)` + `Adc_ReadChannel`) that conflicted with the real MCAL `Adc_Init(const Adc_ConfigType *)`. Host `unit_adc` test is a printf no-op that never exercised it.
+- `CMakeLists.txt`: `project(... C CXX ASM)` so `.S` startup files compile; `src/Adc/Adc.c` dropped from BSW_SOURCES.
+
 #### 1.5b full run — re-record when adapter + Adc fixes land
 
 | Field | Value |

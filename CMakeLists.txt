@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(AUTOSAR_CP_R24_11_SLIM C CXX)
+project(AUTOSAR_CP_R24_11_SLIM C CXX ASM)
 
 # Set C standard
 set(CMAKE_C_STANDARD 11)
@@ -188,7 +188,6 @@ if(NOT DISABLE_TARGET_MCAL)
         src/App/App.c
         src/App/TpUpper.c
         src/Board/Board.c
-        src/Adc/Adc.c
     )
 endif()
 

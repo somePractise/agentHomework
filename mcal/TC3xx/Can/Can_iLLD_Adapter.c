@@ -58,6 +58,7 @@ typedef struct {
     PduIdType  txPduHandle[CAN_ILLD_TX_BUFFERS]; /* pending Tx PDU IDs       */
     boolean    txPduValid[CAN_ILLD_TX_BUFFERS];  /* TRUE = buffer occupied    */
     uint8      intDisableNest;      /* Can_DisableControllerInterrupt counter */
+    uint32     savedIE;             /* M_CAN IE snapshot under disable nest   */
 } Can_iLLD_ControllerType;
 
 static Can_iLLD_ControllerType  Can_iLLD_Ctrl[CAN_ILLD_MAX_CONTROLLERS];
@@ -131,79 +132,121 @@ void Can_Init(const Can_ConfigType *ConfigPtr)
         /* Select CAN0 node 0 */
         nodeCfg.nodeId = IfxCan_NodeId_0;
 
+        /* ---- Frame mode (V1.21.0 moved FD config out of a dedicated .fdConfig
+         * sub-struct into two places: .frame {type,mode} picks the framing
+         * variant, and .fastBaudRate carries the data-phase timing.
+         * IfxCan_Can_initNodeConfig defaults frame.type to `receive` — we
+         * explicitly switch to `transmitAndReceive` because one AUTOSAR
+         * controller handles both Tx and Rx on node 0. */
+        nodeCfg.frame.type = IfxCan_FrameType_transmitAndReceive;
+        nodeCfg.frame.mode = (cc->CanFdEnabled == TRUE)
+                                 ? ((cc->CanFdBitRateSwitch == TRUE)
+                                        ? IfxCan_FrameMode_fdLongAndFast
+                                        : IfxCan_FrameMode_fdLong)
+                                 : IfxCan_FrameMode_standard;
+
         /* ---- Nominal bit timing (e.g. 500 kbps at 80 MHz fCAN) ----------
          * NBTP fields: BRP (0-511), NTSEG1 (1-255), NTSEG2 (1-127), NSJW (1-127)
-         * The iLLD node config exposes these through the rxPin/txPin + timing
-         * sub-structs. Timing is set via the baudRate fields in nodeCfg.
-         *
-         * iLLD uses Hz values internally and computes NBTP/DBTP.
-         * We pass the values from the AUTOSAR config directly so the integrator
-         * controls the exact register values via the generated configuration. */
-        nodeCfg.baudRate.baudrate    = (uint32)cc->Nominal.BaudRate * 1000u;
-        nodeCfg.baudRate.samplePoint = 8000u; /* 80.00% in units of 0.01% */
-        nodeCfg.baudRate.syncJumpWidth = (uint32)cc->Nominal.SyncJumpWidth;
+         * iLLD uses Hz values internally and computes NBTP/DBTP when
+         * .calculateBitTimingValues stays at its default TRUE. We pass the
+         * BaudRate from Can_Cfg in kbps (→ baud), and a fixed 80%/SJW sample
+         * geometry for now. */
+        nodeCfg.baudRate.baudrate      = (uint32)cc->Nominal.BaudRate * 1000u;
+        nodeCfg.baudRate.samplePoint   = 8000u; /* 80.00% in units of 0.01% */
+        nodeCfg.baudRate.syncJumpWidth = (uint16)cc->Nominal.SyncJumpWidth;
 
         if (cc->CanFdEnabled == TRUE) {
-            nodeCfg.fdConfig.baudRate    = (uint32)cc->Data.BaudRate * 1000u;
-            nodeCfg.fdConfig.samplePoint = 8000u;
-            nodeCfg.fdConfig.syncJumpWidth = (uint32)cc->Data.SyncJumpWidth;
+            nodeCfg.fastBaudRate.baudrate      = (uint32)cc->Data.BaudRate * 1000u;
+            nodeCfg.fastBaudRate.samplePoint   = 8000u;
+            nodeCfg.fastBaudRate.syncJumpWidth = (uint16)cc->Data.SyncJumpWidth;
         }
 
-        /* ---- FD mode flags ---------------------------------------------- */
-        nodeCfg.fdConfig.enabled          = (boolean)cc->CanFdEnabled;
-        nodeCfg.fdConfig.txBitRateSwitchEnabled = (boolean)cc->CanFdBitRateSwitch;
-
-        /* ---- Pin mux — TC377 TriBoard CAN0 ------------------------------- */
-        /* P20.8 = TX alt1, P20.7 = RX (iLLD PinMap symbols) */
+        /* ---- Pin mux — TC377 TriBoard CAN0 -------------------------------
+         * V1.21.0 pin naming convention: IfxCan_{TXD|RXD}MNV_<port>_<pin>_{OUT|IN}
+         *   M = module (0=CAN0), N = node (0), V = variant (letter for RX only).
+         * For CAN0 node 0 on the TriBoard:
+         *   TX P20.8 → IfxCan_TXD00_P20_8_OUT
+         *   RX P20.7 → IfxCan_RXD00B_P20_7_IN  (variant B) */
         static const IfxCan_Can_Pins can0Pins = {
-            &IfxCan0_TXD0_P20_8_OUT,
+            &IfxCan_TXD00_P20_8_OUT,
             IfxPort_OutputMode_pushPull,
-            &IfxCan0_RXD0_P20_7_IN,
+            &IfxCan_RXD00B_P20_7_IN,
             IfxPort_InputMode_pullUp,
             IfxPort_PadDriver_cmosAutomotiveSpeed1
         };
         nodeCfg.pins = (IfxCan_Can_Pins *)&can0Pins;
 
-        /* ---- Message RAM layout ----------------------------------------- */
-        /* Tx: CAN_ILLD_TX_BUFFERS (=4) dedicated buffers, no Tx FIFO/queue.
-         * 4 slots chosen to match the CanIf HTH table (one HTH per PDU class).
-         * Phase 3: increase to 8 if Tp segmentation adds concurrent frames. */
-        nodeCfg.messageRAM.txBuffersStartAddress    = 0u;    /* offset in RAM */
-        nodeCfg.messageRAM.txFifoQueueStartAddress  =
-            nodeCfg.messageRAM.txBuffersStartAddress +
-            (CAN_ILLD_TX_BUFFERS * (uint32)(cc->CanFdEnabled ? 72u : 16u));
-        nodeCfg.messageRAM.txBuffers      = CAN_ILLD_TX_BUFFERS;
-        nodeCfg.messageRAM.txFifoQueueSize = 0u;
-        nodeCfg.messageRAM.txBufferDataFieldSize =
+        /* ---- Message RAM layout (V1.21.0 split) ---------------------------
+         * iLLD V1.21.0 reshuffled: IfxCan_MessageRAM now only holds section
+         * start-offsets, while sizing + operating mode moved into:
+         *   .txConfig  (dedicatedTxBuffersNumber, txFifoQueueSize,
+         *               txBufferDataFieldSize)
+         *   .rxConfig  (rxFifo0Size, rxFifo0DataFieldSize, rxFifo0OperatingMode,
+         *               rxMode)
+         *
+         * Our layout: CAN_ILLD_TX_BUFFERS (=4) dedicated Tx buffers immediately
+         * at the start of the node's Message-RAM slice, followed by Rx FIFO0.
+         * No Tx FIFO/queue, no dedicated Rx buffers, FIFO0 only.
+         *
+         * 4 Tx slots were chosen to match the CanIf HTH table (one HTH per PDU
+         * class). Phase 6: raise to 8 once CanTp segmentation adds concurrent
+         * TX frames.
+         * TODO(1.5b-verify): confirm on hardware that the Rx FIFO0 start
+         * offset (= 4 × element-size after Tx buffers) is within the M_CAN
+         * node RAM slice; the iLLD driver places sections relative to the
+         * per-node base derived from the module handle. */
+        static const uint8 ILLD_TX_FD_ELEM_WORDS   = 18u; /* 8 hdr + 64 data  */
+        static const uint8 ILLD_TX_CLASSIC_WORDS   =  4u; /* 8 hdr + 8  data  */
+        const uint8 txElemWords = (cc->CanFdEnabled == TRUE)
+                                    ? ILLD_TX_FD_ELEM_WORDS
+                                    : ILLD_TX_CLASSIC_WORDS;
+
+        nodeCfg.messageRAM.txBuffersStartAddress = 0u;   /* node-relative offset */
+        nodeCfg.messageRAM.rxFifo0StartAddress   = (uint16)
+            ((uint32)CAN_ILLD_TX_BUFFERS * (uint32)txElemWords * 4u);
+
+        nodeCfg.txConfig.txMode                   = IfxCan_TxMode_dedicatedBuffers;
+        nodeCfg.txConfig.dedicatedTxBuffersNumber = CAN_ILLD_TX_BUFFERS;
+        nodeCfg.txConfig.txFifoQueueSize          = 0u;
+        nodeCfg.txConfig.txBufferDataFieldSize    =
             (cc->CanFdEnabled == TRUE) ? IfxCan_DataFieldSize_64 : IfxCan_DataFieldSize_8;
 
-        /* Rx FIFO0: starts after Tx dedicated buffers (no Tx FIFO in use). */
-        nodeCfg.messageRAM.rxFifo0StartAddress =
-            nodeCfg.messageRAM.txBuffersStartAddress +
-            (CAN_ILLD_TX_BUFFERS * (uint32)(cc->CanFdEnabled ? 72u : 16u));
-        nodeCfg.messageRAM.rxFifo0Size          = CAN_ILLD_RXF0_ELEMENTS;
-        nodeCfg.messageRAM.rxFifo0DataFieldSize =
+        nodeCfg.rxConfig.rxMode              = IfxCan_RxMode_fifo0;
+        nodeCfg.rxConfig.rxFifo0Size         = CAN_ILLD_RXF0_ELEMENTS;
+        nodeCfg.rxConfig.rxFifo0DataFieldSize =
             (cc->CanFdEnabled == TRUE) ? IfxCan_DataFieldSize_64 : IfxCan_DataFieldSize_8;
-        nodeCfg.messageRAM.rxFifo0OperatingMode = IfxCan_RxFifoMode_blocking;
+        nodeCfg.rxConfig.rxFifo0OperatingMode = IfxCan_RxFifoMode_blocking;
 
-        /* ---- Interrupt routing — CAN0 node 0 IR0 → SRC → CPU0 ---------- */
+        /* ---- Interrupt routing — CAN0 node 0 → line 0, CPU0 --------------
+         * V1.21.0 renamed the IfxCan_Can_InterruptConfig sub-fields:
+         *   rxFifo0NewMessage   → rxf0n
+         *   transmissionCompleted → traco
+         *   busOffStatus        → boff
+         * The inner IfxCan_GroupInterruptConfig now has three fields:
+         *   { interruptLine, priority, typeOfService }
+         * (no more explicit `.provider`; typeOfService alone carries the
+         * routing to CPU0 / CPU1 / DMA etc.)
+         *
+         * We park all three groups on interrupt line 0 until the real SRC
+         * table wiring lands. Bus-off stays at a slightly higher priority
+         * than Rx/Tx because losing a bus-off event is safety-relevant
+         * (CanIf → CanSM → ComM shutdown). */
         nodeCfg.interruptConfig.rxFifo0NewMessageEnabled     = TRUE;
         nodeCfg.interruptConfig.rxFifo0WatermarkEnabled      = FALSE;
-        nodeCfg.interruptConfig.transmissionCompletedEnabled  = TRUE;
-        nodeCfg.interruptConfig.busOffStatusEnabled           = TRUE;
+        nodeCfg.interruptConfig.transmissionCompletedEnabled = TRUE;
+        nodeCfg.interruptConfig.busOffStatusEnabled          = TRUE;
 
-        /* Route all to interrupt line 0, priority 50 on CPU0 */
-        nodeCfg.interruptConfig.rxFifo0NewMessage.priority    = 50u;
-        nodeCfg.interruptConfig.rxFifo0NewMessage.provider    = IfxSrc_Tos_cpu0;
-        nodeCfg.interruptConfig.rxFifo0NewMessage.typeOfService = IfxSrc_Tos_cpu0;
+        nodeCfg.interruptConfig.rxf0n.interruptLine = IfxCan_InterruptLine_0;
+        nodeCfg.interruptConfig.rxf0n.priority      = 50u;
+        nodeCfg.interruptConfig.rxf0n.typeOfService = IfxSrc_Tos_cpu0;
 
-        nodeCfg.interruptConfig.transmissionCompleted.priority   = 50u;
-        nodeCfg.interruptConfig.transmissionCompleted.provider   = IfxSrc_Tos_cpu0;
-        nodeCfg.interruptConfig.transmissionCompleted.typeOfService = IfxSrc_Tos_cpu0;
+        nodeCfg.interruptConfig.traco.interruptLine = IfxCan_InterruptLine_0;
+        nodeCfg.interruptConfig.traco.priority      = 50u;
+        nodeCfg.interruptConfig.traco.typeOfService = IfxSrc_Tos_cpu0;
 
-        nodeCfg.interruptConfig.busOffStatus.priority            = 51u;
-        nodeCfg.interruptConfig.busOffStatus.provider            = IfxSrc_Tos_cpu0;
-        nodeCfg.interruptConfig.busOffStatus.typeOfService        = IfxSrc_Tos_cpu0;
+        nodeCfg.interruptConfig.boff.interruptLine  = IfxCan_InterruptLine_0;
+        nodeCfg.interruptConfig.boff.priority       = 51u;
+        nodeCfg.interruptConfig.boff.typeOfService  = IfxSrc_Tos_cpu0;
 
         IfxCan_Can_initNode(&st->node, &nodeCfg);
 
@@ -248,7 +291,10 @@ Std_ReturnType Can_SetControllerMode(uint8 ControllerId,
                 return E_NOT_OK;
             }
             /* Clear CCCR.INIT to start the node (iLLD wrapper) */
-            IfxCan_Can_setNodeOperationalMode(&st->node, IfxCan_NodeOperatingMode_normal);
+            /* V1.21.0: setNodeOperationalMode + IfxCan_NodeOperatingMode_*
+             * are gone. Clear CCCR.INIT (leave init mode → operational) via
+             * the low-level node helper. */
+            IfxCan_Node_setInitialisation(st->node.node, FALSE);
             st->state = CAN_CS_STARTED;
             break;
 
@@ -259,7 +305,8 @@ Std_ReturnType Can_SetControllerMode(uint8 ControllerId,
                 return E_NOT_OK;
             }
             /* Set CCCR.INIT: put node into init mode (bus inactive) */
-            IfxCan_Can_setNodeOperationalMode(&st->node, IfxCan_NodeOperatingMode_initialisation);
+            /* V1.21.0: set CCCR.INIT → node in init mode, bus inactive. */
+            IfxCan_Node_setInitialisation(st->node.node, TRUE);
             st->state = CAN_CS_STOPPED;
             break;
 
@@ -270,7 +317,8 @@ Std_ReturnType Can_SetControllerMode(uint8 ControllerId,
                 return E_NOT_OK;
             }
             /* Put node in init mode and assert TLE9251 STB (standby) */
-            IfxCan_Can_setNodeOperationalMode(&st->node, IfxCan_NodeOperatingMode_initialisation);
+            /* V1.21.0: set CCCR.INIT → node in init mode, bus inactive. */
+            IfxCan_Node_setInitialisation(st->node.node, TRUE);
 #if (CAN0_TLE9251_STB_ENABLED == STD_ON)
             IfxPort_setPinHigh(CAN0_TLE9251_STB_PORT, CAN0_TLE9251_STB_PIN);
 #endif
@@ -327,8 +375,13 @@ Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId,
         return E_NOT_OK;
     }
 
-    /* Read Protocol Status Register (PSR) — BO and EP bits */
-    Ifx_CAN_N_PSR psr = IfxCan_Can_getNodeProtocolStatus(&Can_iLLD_Ctrl[ControllerId].node);
+    /* Read Protocol Status Register (PSR) — BO and EP bits.
+     * V1.21.0 dropped IfxCan_Can_getNodeProtocolStatus() in favour of
+     * per-condition accessors (getBusOffStatus, getActivityStatus, ...).
+     * Direct register read stays stable across iLLD versions and avoids
+     * the enum-to-AUTOSAR-state translation overhead. */
+    Ifx_CAN_N_PSR psr;
+    psr.U = Can_iLLD_Ctrl[ControllerId].node.node->PSR.U;
 
     if (psr.B.BO != 0u) {
         *ErrorStatePtr = CAN_ERRORSTATE_BUSOFF;
@@ -349,7 +402,10 @@ Std_ReturnType Can_GetControllerRxErrorCounter(uint8 ControllerId,
     if (RxErrorCounterPtr == NULL_PTR || ControllerId >= CAN_ILLD_MAX_CONTROLLERS) {
         return E_NOT_OK;
     }
-    Ifx_CAN_N_ECR ecr = IfxCan_Can_getNodeErrorCounters(&Can_iLLD_Ctrl[ControllerId].node);
+    /* ECR (Error Counter Register) read — V1.21.0 dropped the Can-level
+     * getNodeErrorCounters helper; access the register directly. */
+    Ifx_CAN_N_ECR ecr;
+    ecr.U = Can_iLLD_Ctrl[ControllerId].node.node->ECR.U;
     *RxErrorCounterPtr = (uint8)ecr.B.REC;
     return E_OK;
 }
@@ -360,7 +416,8 @@ Std_ReturnType Can_GetControllerTxErrorCounter(uint8 ControllerId,
     if (TxErrorCounterPtr == NULL_PTR || ControllerId >= CAN_ILLD_MAX_CONTROLLERS) {
         return E_NOT_OK;
     }
-    Ifx_CAN_N_ECR ecr = IfxCan_Can_getNodeErrorCounters(&Can_iLLD_Ctrl[ControllerId].node);
+    Ifx_CAN_N_ECR ecr;
+    ecr.U = Can_iLLD_Ctrl[ControllerId].node.node->ECR.U;
     *TxErrorCounterPtr = (uint8)ecr.B.TEC;
     return E_OK;
 }
@@ -406,8 +463,9 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduPtr)
         return CAN_BUSY;    /* all buffers occupied */
     }
 
-    /* Build iLLD message header */
-    IfxCan_Can_Message txMsg;
+    /* Build iLLD message header (V1.21.0 renamed IfxCan_Can_Message →
+     * IfxCan_Message; field names are preserved). */
+    IfxCan_Message txMsg;
     IfxCan_Can_initMessage(&txMsg);
 
     /* CAN id: bit 31 = extended frame indicator in AUTOSAR convention */
@@ -419,8 +477,8 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduPtr)
         txMsg.messageIdLength = IfxCan_MessageIdLength_standard;
     }
 
-    txMsg.dataLengthCode = Can_iLLD_LenToDlc(PduPtr->length);
-    txMsg.bufferNumber   = (uint32)bufIdx;
+    txMsg.dataLengthCode = (IfxCan_DataLengthCode)Can_iLLD_LenToDlc(PduPtr->length);
+    txMsg.bufferNumber   = bufIdx;
 
     /* FD mode if CanFd bit set in PduPtr->id (bit 30) */
     if ((PduPtr->id & 0x40000000UL) != 0u) {
@@ -459,7 +517,11 @@ void Can_DisableControllerInterrupt(uint8 ControllerId)
     if (ControllerId >= CAN_ILLD_MAX_CONTROLLERS) { return; }
     Can_iLLD_ControllerType *st = &Can_iLLD_Ctrl[ControllerId];
     if (st->intDisableNest == 0u) {
-        IfxCan_Can_disableNodeInterrupts(&st->node);
+        /* V1.21.0 dropped the node-level enable/disable helpers. M_CAN's IE
+         * register is the interrupt-enable mask for all conditions; snapshot
+         * it and mask everything off. Enable (below) restores the snapshot. */
+        st->savedIE = st->node.node->IE.U;
+        st->node.node->IE.U = 0u;
     }
     st->intDisableNest++;
 }
@@ -472,7 +534,7 @@ void Can_EnableControllerInterrupt(uint8 ControllerId)
         st->intDisableNest--;
     }
     if (st->intDisableNest == 0u) {
-        IfxCan_Can_enableNodeInterrupts(&st->node);
+        st->node.node->IE.U = st->savedIE;
     }
 }
 
@@ -511,16 +573,23 @@ void Can_MainFunction_Read(void)
     Can_iLLD_ControllerType *st = &Can_iLLD_Ctrl[0u];
     if (st->state != CAN_CS_STARTED) { return; }
 
-    IfxCan_Can_Message rxMsg;
+    /* V1.21.0 has no "any-available" probe; drain by reading FIFO0's
+     * fill-level register and looping once per pending element. For each
+     * slot, rxMsg.bufferNumber must carry the current FIFO0 GET index,
+     * and readFromRxFifo0 = TRUE tells IfxCan_Can_readMessage to pull
+     * from FIFO0 (vs. a dedicated Rx buffer). */
+    IfxCan_Message rxMsg;
     uint32 rxData[16];   /* 64 bytes */
 
-    while (IfxCan_Can_isNewMessageAvailable(&st->node) == TRUE) {
+    uint8 rxFill = IfxCan_Node_getRxFifo0FillLevel(st->node.node);
+    while (rxFill > 0u) {
         IfxCan_Can_initMessage(&rxMsg);
-        IfxCan_Status rxStatus = IfxCan_Can_readMessage(&st->node, &rxMsg, rxData);
-
-        if (rxStatus != IfxCan_Status_ok) {
-            break;
-        }
+        rxMsg.readFromRxFifo0 = TRUE;
+        rxMsg.bufferNumber    = (uint8)IfxCan_Node_getRxFifo0GetIndex(st->node.node);
+        IfxCan_Can_readMessage(&st->node, &rxMsg, rxData);
+        /* V1.21.0: readMessage returns void; it acknowledges the FIFO0
+         * slot internally via setRxFifo0AcknowledgeIndex. */
+        rxFill--;
 
         /* Build AUTOSAR hardware mailbox descriptor (R24-11: no payload) */
         Can_HwType mailbox;
@@ -561,9 +630,15 @@ void Can_MainFunction_Write(void)
     Can_iLLD_ControllerType *st = &Can_iLLD_Ctrl[0u];
     if (st->state != CAN_CS_STARTED) { return; }
 
+    /* V1.21.0 renamed the per-buffer TX-complete probe:
+     *   IfxCan_Can_isTransmissionCompleted(&node, IfxCan_Can_TxBufferIndex)
+     * became
+     *   IfxCan_Node_isTxBufferTransmissionOccured(node.node, IfxCan_TxBufferId)
+     * (lower-level helper taking the raw Ifx_CAN_N register pointer). */
     for (uint8 i = 0u; i < CAN_ILLD_TX_BUFFERS; i++) {
         if (st->txPduValid[i] == TRUE) {
-            if (IfxCan_Can_isTransmissionCompleted(&st->node, (IfxCan_Can_TxBufferIndex)i) == TRUE) {
+            if (IfxCan_Node_isTxBufferTransmissionOccured(st->node.node,
+                    (IfxCan_TxBufferId)i) == TRUE) {
                 PduIdType handle = st->txPduHandle[i];
                 st->txPduValid[i] = FALSE;
                 CanIf_TxConfirmation(handle);
@@ -584,7 +659,9 @@ void Can_MainFunction_BusOff(void)
     Can_iLLD_ControllerType *st = &Can_iLLD_Ctrl[0u];
     if (st->state != CAN_CS_STARTED) { return; }
 
-    Ifx_CAN_N_PSR psr = IfxCan_Can_getNodeProtocolStatus(&st->node);
+    /* V1.21.0: direct PSR read (see Can_GetControllerErrorState comment). */
+    Ifx_CAN_N_PSR psr;
+    psr.U = st->node.node->PSR.U;
     if (psr.B.BO != 0u) {
         st->state = CAN_CS_STOPPED;
         CanIf_ControllerBusOff(0u);
@@ -620,8 +697,12 @@ void Can_IsrHandler(uint8 ControllerId)
 
     Can_iLLD_ControllerType *st = &Can_iLLD_Ctrl[ControllerId];
 
-    /* Read and clear interrupt register */
-    Ifx_CAN_N_IR ir = IfxCan_Can_getAndClearNodeInterruptStatus(&st->node);
+    /* Read-and-clear the interrupt register. V1.21.0 dropped the Can-level
+     * getAndClear helper; the hardware makes IR a write-1-clear register
+     * so writing back the read value clears exactly the bits we saw. */
+    Ifx_CAN_N_IR ir;
+    ir.U = st->node.node->IR.U;
+    st->node.node->IR.U = ir.U;
 
     /* Bus-off: notify upper layer, set state to STOPPED */
     if (ir.B.BO != 0u) {

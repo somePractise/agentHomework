@@ -103,31 +103,41 @@ Std_ReturnType Mcu_InitClock(Mcu_ClockType ClockSetting)
         &Mcu_ConfigPtr->ClockSettingConfig[ClockSetting];
 
     /* ---- Populate iLLD CCU configuration (no hardware touched) ---------
-     * iLLD V1.21.0: IfxScuCcu_initConfig (IfxScuCcu.c) is a pure helper —
-     * it fills the IfxScuCcu_Config struct with default field values and
-     * performs zero SCU/PLL register writes. Hardware is only touched by
-     * IfxScuCcu_init, called from Mcu_DistributePllClock below. If iLLD
-     * is ever upgraded, re-check this invariant before accepting the upgrade. */
+     * iLLD V1.21.0: IfxScuCcu_initConfig is a pure helper — it fills
+     * IfxScuCcu_Config with default field values and performs zero SCU/PLL
+     * register writes. Hardware is only touched by IfxScuCcu_init (called
+     * from Mcu_DistributePllClock). */
     IfxScuCcu_initConfig(&Mcu_iLLD_CcuCfg);
 
-    /* System PLL — target 300 MHz from 20 MHz crystal
-     *   fVCO = fXT * N / P = 20 MHz * 30 / 2 = 300 MHz
-     *   fPLL = fVCO / K2   = 300 MHz / 1 = 300 MHz
-     * iLLD uses (N-1), (P-1), (K-1) encoding internally. */
-    Mcu_iLLD_CcuCfg.sysPll.xtalFrequency  = MCU_ILLD_CRYSTAL_HZ;
-    Mcu_iLLD_CcuCfg.sysPll.pllInputClkSrc = IfxScuCcu_PllInputClockSelection_XT;
-    Mcu_iLLD_CcuCfg.sysPll.nDivider       = 30u - 1u;           /* N = 30  */
-    Mcu_iLLD_CcuCfg.sysPll.pDivider       = 2u - 1u;            /* P = 2   */
-    Mcu_iLLD_CcuCfg.sysPll.k2Divider      = 1u - 1u;            /* K2 = 1  */
+    /* TODO(1.5b-clock-plan): V1.21.0 restructured IfxScuCcu_Config beyond a
+     * simple field rename. The pre-V1.21.0 friendly-field interface
+     * (.sysPll.{xtalFrequency, pllInputClkSrc, nDivider, pDivider, k2Divider},
+     * .cpuFrequency[], .spbFrequency) is GONE. V1.21.0 exposes the raw
+     * register layout instead:
+     *   .pllInitialStepConfig  (PllsParameterConfig + waitTime)
+     *   .sysPllThrottleConfig  (PllStepConfig array)
+     *   .clockDistribution     (ccucon0..ccucon11 per device variant)
+     *   .flashFconWaitStateConfig
+     *   .modulationConfig
+     *
+     * Re-deriving the fPLL=300 / fSPB=75 / fCAN=80 MHz clock plan in terms
+     * of CCUCON0..CCUCON8 register fields is a safety-relevant exercise
+     * (changing the CAN clock divider changes bit-timing and invalidates
+     * CAN_TS_001). It needs the TC37xED User Manual + an oscilloscope +
+     * a fresh cross-check against Can_Cfg.c — this is Phase 5f, not
+     * Phase 1.5b bring-up.
+     *
+     * Until Phase 5f lands, Mcu_DistributePllClock will run iLLD's default
+     * TC37xED clock plan (also 300/75/80 MHz on a TriBoard with a 20 MHz
+     * XTAL — confirm on hardware). The failure mode if the iLLD default
+     * differs is a Dem PLL-not-lock event raised via the existing hook. */
+    (void)MCU_ILLD_CRYSTAL_HZ;  /* retained for the upcoming 5f rewrite */
+    (void)cs->PllFreqHz;
+    (void)cs->PeriphClockHz;
 
-    /* CPU clock: fCPU = fPLL / K1 = 300 / 1 = 300 MHz */
-    Mcu_iLLD_CcuCfg.cpuFrequency[IfxCpu_ResourceCpu_0] = cs->PllFreqHz;
-
-    /* SPB (peripheral bus): CCUCON0.SPBDIV = 4 → fSPB = 300/4 = 75 MHz */
-    Mcu_iLLD_CcuCfg.spbFrequency = cs->PeriphClockHz;
-
-    /* CAN clock: recorded for Mcu_GetCanClockFrequency(); integrator tunes
-     * CCUCON1.CANDIV via the generated config. */
+    /* CAN clock: recorded for Mcu_GetCanClockFrequency(). Integrators can
+     * still control CANDIV via the generated Mcu_Cfg; the value tracked
+     * here drives CAN bit-timing derivation in the CAN adapter. */
     Mcu_CanClockHz      = cs->CanClockHz;
     Mcu_ActiveClock     = ClockSetting;
     Mcu_ClockConfigured = TRUE;
