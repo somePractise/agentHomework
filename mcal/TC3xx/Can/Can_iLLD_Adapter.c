@@ -123,6 +123,11 @@ void Can_Init(const Can_ConfigType *ConfigPtr)
             st->txPduHandle[i] = 0u;
         }
         st->intDisableNest = 0u;
+        st->savedIE        = 0u;   /* warm re-init: BSS zero-init only runs on cold
+                                    * boot; re-entering Can_Init after EcuM_GoDownInit
+                                    * would otherwise restore a stale IE mask on the
+                                    * next Can_EnableControllerInterrupt. Explicit
+                                    * reset here is defence-in-depth. */
         st->state          = CAN_CS_STOPPED;
 
         /* ---- iLLD node configuration ------------------------------------ */
