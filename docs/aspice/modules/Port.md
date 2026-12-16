@@ -17,7 +17,7 @@
 - src/Port/Port.h
 
 ## Unit Test Evidence (SWE.5)
-- Planned (see docs/aspice/SWE_UNIT_TEST.md)
+- TC-PORT-VERSION-001 -> Port-REQ-001: `Port_GetVersionInfo` returns the module/vendor and SW version information for a valid pointer and does not require prior `Port_Init`.
 
 ## Integration Test Evidence (SWE.6)
 - See docs/aspice/SWE_INTEGRATION_TEST.md
