@@ -27,11 +27,11 @@ static void test_Port_GetVersionInfo_before_init(void)
     Port_GetVersionInfo(&vi);
 
     /* PORT_VENDOR_ID is defined in Port_Cfg.h; remaining constants are in Port.h */
-    TEST_ASSERT_EQUAL_UINT16(PORT_VENDOR_ID, vi.vendorID);
-    TEST_ASSERT_EQUAL_UINT16(PORT_MODULE_ID, vi.moduleID);
-    TEST_ASSERT_EQUAL_UINT8(PORT_SW_MAJOR_VERSION, vi.sw_major_version);
-    TEST_ASSERT_EQUAL_UINT8(PORT_SW_MINOR_VERSION, vi.sw_minor_version);
-    TEST_ASSERT_EQUAL_UINT8(PORT_SW_PATCH_VERSION, vi.sw_patch_version);
+    TEST_ASSERT_EQ_UINT(PORT_VENDOR_ID, vi.vendorID);
+    TEST_ASSERT_EQ_UINT(PORT_MODULE_ID, vi.moduleID);
+    TEST_ASSERT_EQ_UINT(PORT_SW_MAJOR_VERSION, vi.sw_major_version);
+    TEST_ASSERT_EQ_UINT(PORT_SW_MINOR_VERSION, vi.sw_minor_version);
+    TEST_ASSERT_EQ_UINT(PORT_SW_PATCH_VERSION, vi.sw_patch_version);
 }
 
 static void test_Port_SetPinDirection(void)
