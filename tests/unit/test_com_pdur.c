@@ -52,7 +52,12 @@ static void test_ComRxIndication_UnpacksSignals(void)
 static void test_ComSendSignal_NullPointer(void)
 {
     Com_Init(&Com_Config);
+    DetStub_Reset();
     TEST_ASSERT_EQ_UINT(E_NOT_OK, Com_SendSignal(COM_SIGNAL_ID_TempC, NULL_PTR));
+    TEST_ASSERT_EQ_UINT(1u, DetStub_GetErrorCount());
+    TEST_ASSERT_EQ_UINT(COM_MODULE_ID, DetStub_GetLastModuleId());
+    TEST_ASSERT_EQ_UINT(COM_SEND_SIGNAL_API_ID, DetStub_GetLastApiId());
+    TEST_ASSERT_EQ_UINT(COM_E_PARAM_POINTER, DetStub_GetLastErrorId());
 }
 
 static void test_PduR_Transmit_InvalidPduId(void)
