@@ -354,7 +354,9 @@ void CanIf_ControllerModeIndication(
     }
 
     if (ControllerId >= CANIF_MAX_CONTROLLERS) {
-        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_CONTROLLERMODEINDICATION_API_ID, CANIF_E_PARAM_CONTROLLER);
+        Det_ReportError(CANIF_MODULE_ID, 0u,
+                        CANIF_CONTROLLERMODEINDICATION_API_ID,
+                        CANIF_E_PARAM_CONTROLLER);
         return;
     }
 
@@ -367,7 +369,7 @@ void CanIf_ControllerModeIndication(
             /* SWS_CANIF_00702 — DET + suppress CanSM notification */
             Det_ReportError(CANIF_MODULE_ID, 0u,
                             CANIF_CONTROLLERMODEINDICATION_API_ID,
-                            CANIF_E_PARAM_CONTROLLER);
+                            CANIF_E_PARAM_CTRLMODE);
             return;
     }
 
@@ -449,6 +451,11 @@ Std_ReturnType CanIf_SetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType Trans
 
 Std_ReturnType CanIf_GetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType* TransceiverModePtr)
 {
+    if (TransceiverModePtr == NULL_PTR) {
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_GET_TRCV_MODE_API_ID, CANIF_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+
     if (CanIf_Initialized == FALSE) {
         Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_GET_TRCV_MODE_API_ID, CANIF_E_UNINIT);
         return E_NOT_OK;
