@@ -1,28 +1,43 @@
-**Software Unit Test Plan - ComM Module**
+**Software Unit Test - ComM Module**
 
 - **Module:** ComM
-- **Test target:** unit_commm (CMake tests/unit/ComM)
-- **Scope:** Unit-level API and state-machine tests for `ComM` (src/ComM)
+- **Test target:** `unit_comm` (CMake: `unit_comm`)
+- **Scope:** Host C unit-level API tests for `ComM`
 
-1. Objectives
-   - Verify initialization behavior and DET handling for invalid parameters.
-   - Verify `ComM_RequestComMode` enforces valid networks and modes and updates internal state.
-   - Verify `ComM_GetCurrentComMode` returns the current mode.
-   - Verify `ComM_MainFunction` handles time-based state changes and notifications to `BswM`/`CanSM`.
+## Requirements traceability
 
-2. Test Fixtures
-   - Use stubs for `Nm`, `CanSM`, `PduR`, and `Det` located in `tests/unit/stubs`.
-   - Use a minimal `ComM_Config` fixture (generated or hand-crafted) for deterministic tests.
+- **REQ-COMM-006:** The module shall validate parameters and report Det errors.
 
-3. Test Cases (examples)
-   - TC01_Init_NullConfig: `ComM_Init(NULL)` should report DET and not crash.
-   - TC02_Request_InvalidNetwork: `ComM_RequestComMode` with invalid `NetworkHandleType` should return `E_NOT_OK` and DET.
-   - TC03_Request_ValidTransition: after `ComM_Init`, request `COMM_FULL_COMMUNICATION`, then verify `ComM_GetCurrentComMode` reports the requested mode.
-   - TC04_MainFunction_Notification: simulate time progression and assert `CanSM`/`Nm` stubs received expected mode notifications.
+## Test cases
 
-4. Automation
-   - Add executable `unit_commm` under `tests/unit/ComM` and register with CTest via the existing test CMakeLists.
-   - Run with `ctest -R unit_commm --output-on-failure` in CI.
+### TC-COMM-GET-01 — Invalid network
 
-5. Pass/Fail Criteria
-   - All unit tests pass and expected DET calls are asserted using stubs/mocks.
+- **Requirement:** REQ-COMM-006
+- **Preconditions:**
+  - Call `ComM_Init(&ComM_Config)`
+  - Call `DetStub_Reset()`
+- **Actions:**
+  - Set a `ComM_ModeType` output to sentinel `(ComM_ModeType)0xFFu`.
+  - Call `ComM_GetCurrentComMode(ComM_Config.NetworkCount, &mode)`.
+- **Expected results:**
+  - API returns `E_NOT_OK`.
+  - Output `mode` remains unchanged (still `(ComM_ModeType)0xFFu`).
+  - DET reports exactly one error with:
+    - `COMM_MODULE_ID`
+    - `COMM_GET_CURRENT_COM_MODE_API_ID`
+    - `COMM_E_PARAM_NETWORK`
+
+### TC-COMM-GET-02 — Null output
+
+- **Requirement:** REQ-COMM-006
+- **Preconditions:**
+  - Call `ComM_Init(&ComM_Config)`
+  - Call `DetStub_Reset()`
+- **Actions:**
+  - Call `ComM_GetCurrentComMode(0u, NULL_PTR)`.
+- **Expected results:**
+  - API returns `E_NOT_OK`.
+  - DET reports exactly one error with:
+    - `COMM_MODULE_ID`
+    - `COMM_GET_CURRENT_COM_MODE_API_ID`
+    - `COMM_E_PARAM_POINTER`
