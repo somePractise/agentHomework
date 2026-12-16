@@ -3,6 +3,7 @@
 #include "CanIf_Cfg.h"
 #include "Can_Stub.h"
 #include "CanTrcv_Stub.h"
+#include "Det_Stub.h"
 #include "PduR_Stub.h"
 
 static void test_CanIf_PduModeBlocksTransmit(void)
@@ -44,6 +45,60 @@ static void test_CanIf_TransmitOnlineCallsCanWrite(void)
     TEST_ASSERT_EQ_UINT(E_OK, ret);
     TEST_ASSERT_EQ_UINT(1u, CanStub_WriteCalled());
     TEST_ASSERT_EQ_UINT(0x100u, CanStub_LastId());
+}
+
+static void test_CanIf_TransmitOnlineRejectsZeroLengthDemoStatus(void)
+{
+    uint8 data[1] = {0u};
+    PduInfoType pduInfo = { .SduDataPtr = data, .SduLength = 0u, .MetaDataPtr = NULL_PTR };
+    Std_ReturnType ret;
+    uint32 detCount;
+    uint8 writeCalled;
+    const char* retName;
+
+    CanIf_Init(&CanIf_Config);
+    TEST_ASSERT_EQ_UINT(E_OK, CanIf_SetControllerMode(CANIF_CONTROLLER_ID_0, CANIF_CS_STARTED));
+    TEST_ASSERT_EQ_UINT(E_OK, CanIf_SetPduMode(CANIF_CONTROLLER_ID_0, CANIF_ONLINE));
+    DetStub_Reset();
+    CanStub_Reset();
+
+    ret = CanIf_Transmit(CANIF_PDU_ID_DemoStatus, &pduInfo);
+    detCount = DetStub_GetErrorCount();
+    writeCalled = CanStub_WriteCalled();
+    retName = (ret == E_OK) ? "E_OK" : ((ret == E_NOT_OK) ? "E_NOT_OK" : "unexpected");
+
+    /* Record all three observations before the first assertion can return. */
+    printf("  DemoStatus zero-length: return=%s (%u), DET count=%lu, Can_Write called=%u\n",
+           retName, (unsigned int)ret, (unsigned long)detCount, (unsigned int)writeCalled);
+    if (detCount != 0u) {
+        printf("  DET: module=%u, API=%u, error=%u\n",
+               (unsigned int)DetStub_GetLastModuleId(), (unsigned int)DetStub_GetLastApiId(),
+               (unsigned int)DetStub_GetLastErrorId());
+    }
+
+    TEST_ASSERT_EQ_UINT(E_NOT_OK, ret);
+    TEST_ASSERT_EQ_UINT(1u, detCount);
+    TEST_ASSERT_EQ_UINT(CANIF_MODULE_ID, DetStub_GetLastModuleId());
+    TEST_ASSERT_EQ_UINT(CANIF_TRANSMIT_API_ID, DetStub_GetLastApiId());
+    TEST_ASSERT_EQ_UINT(CANIF_E_PARAM_LENGTH, DetStub_GetLastErrorId());
+    TEST_ASSERT_EQ_UINT(0u, writeCalled);
+}
+
+static void test_CanIf_TransmitOnlineAllowsZeroLengthNmTx(void)
+{
+    uint8 data[1] = {0u};
+    PduInfoType pduInfo = { .SduDataPtr = data, .SduLength = 0u, .MetaDataPtr = NULL_PTR };
+
+    CanIf_Init(&CanIf_Config);
+    TEST_ASSERT_EQ_UINT(E_OK, CanIf_SetControllerMode(CANIF_CONTROLLER_ID_0, CANIF_CS_STARTED));
+    TEST_ASSERT_EQ_UINT(E_OK, CanIf_SetPduMode(CANIF_CONTROLLER_ID_0, CANIF_ONLINE));
+    DetStub_Reset();
+    CanStub_Reset();
+
+    TEST_ASSERT_EQ_UINT(E_OK, CanIf_Transmit(CANIF_PDU_ID_NmTx, &pduInfo));
+    TEST_ASSERT_EQ_UINT(1u, CanStub_WriteCalled());
+    TEST_ASSERT_EQ_UINT(0u, CanStub_LastLength());
+    TEST_ASSERT_EQ_UINT(0u, DetStub_GetErrorCount());
 }
 
 static void test_CanIf_DynamicTxIdOverrides(void)
@@ -137,6 +192,8 @@ int main(void)
 
     (void)Test_Run("CanIf transmit blocked when offline", test_CanIf_PduModeBlocksTransmit);
     (void)Test_Run("CanIf transmit online calls Can_Write", test_CanIf_TransmitOnlineCallsCanWrite);
+    (void)Test_Run("CanIf rejects zero-length DemoStatus when online", test_CanIf_TransmitOnlineRejectsZeroLengthDemoStatus);
+    (void)Test_Run("CanIf allows zero-length NmTx when online", test_CanIf_TransmitOnlineAllowsZeroLengthNmTx);
     (void)Test_Run("CanIf dynamic Tx ID", test_CanIf_DynamicTxIdOverrides);
     (void)Test_Run("CanIf Rx offline blocks", test_CanIf_RxIndicationOfflineNoRoute);
     (void)Test_Run("CanIf Rx online routes", test_CanIf_RxIndicationOnlineRoutes);

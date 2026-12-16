@@ -236,6 +236,13 @@ Std_ReturnType CanIf_Transmit(
         return E_NOT_OK;
     }
 
+    if (TxPduId == CANIF_PDU_ID_DemoStatus &&
+        CanIf_PduMode[controllerId] == CANIF_ONLINE &&
+        PduInfoPtr->SduLength == 0u) {
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_TRANSMIT_API_ID, CANIF_E_PARAM_LENGTH);
+        return E_NOT_OK;
+    }
+
     canPdu.id = cfg->CanId;
     if (TxPduId < CANIF_MAX_PDU_COUNT && CanIf_DynamicTxIdValid[TxPduId] != 0u) {
         canPdu.id = CanIf_DynamicTxId[TxPduId];
