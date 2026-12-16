@@ -17,8 +17,7 @@
 - src/Std_Types/Std_Types.h
 
 ## Unit Test Evidence (SWE.5)
-- Return codes (Std_Types-REQ-001, return-code portion only):
-  - `unit_stdtypes` (`tests/unit/Std_Types/test_stdtypes.c`)
+- Std_Types-REQ-001 (return-code portion only): `unit_stdtypes` (`tests/unit/Std_Types/test_stdtypes.c`).
 
 ## Integration Test Evidence (SWE.6)
 - See docs/aspice/SWE_INTEGRATION_TEST.md
