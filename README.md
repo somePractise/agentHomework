@@ -1,4 +1,4 @@
-# AUTOSAR Classic Platform R24-11 - Slim Profile MVP
+# AUTOSAR Classic Platform R24-11 - Slim Profile MVP 
 
 ## Overview
 
