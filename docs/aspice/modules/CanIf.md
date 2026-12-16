@@ -6,7 +6,11 @@
 
 ## Requirements (SWE.1)
 - CanIf-REQ-001: Provide AUTOSAR-conformant public APIs per module header.
-- CanIf-REQ-002: Validate parameters and report Det errors on misuse.
+- CanIf-REQ-002: Validate parameters and report DET errors on misuse.
+  With the controller in `CANIF_CS_STARTED` and the PDU mode in `CANIF_ONLINE`,
+  `CanIf_Transmit` shall reject `DemoStatus` requests with `SduLength == 0`:
+  return `E_NOT_OK`, report `CANIF_E_PARAM_LENGTH` to DET, and not call
+  `Can_Write`. This zero-length restriction applies only to `DemoStatus`.
 - CanIf-REQ-003: Support integration within the configured AUTOSAR stack.
 
 ## Architecture and Design (SWE.2/SWE.3)

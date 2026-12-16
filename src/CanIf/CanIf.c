@@ -236,6 +236,13 @@ Std_ReturnType CanIf_Transmit(
         return E_NOT_OK;
     }
 
+    if (TxPduId == CANIF_PDU_ID_DemoStatus &&
+        CanIf_PduMode[controllerId] == CANIF_ONLINE &&
+        PduInfoPtr->SduLength == 0u) {
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_TRANSMIT_API_ID, CANIF_E_PARAM_LENGTH);
+        return E_NOT_OK;
+    }
+
     canPdu.id = cfg->CanId;
     if (TxPduId < CANIF_MAX_PDU_COUNT && CanIf_DynamicTxIdValid[TxPduId] != 0u) {
         canPdu.id = CanIf_DynamicTxId[TxPduId];
@@ -347,9 +354,7 @@ void CanIf_ControllerModeIndication(
     }
 
     if (ControllerId >= CANIF_MAX_CONTROLLERS) {
-        Det_ReportError(CANIF_MODULE_ID, 0u,
-                        CANIF_CONTROLLERMODEINDICATION_API_ID,
-                        CANIF_E_PARAM_CONTROLLER);
+        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_CONTROLLERMODEINDICATION_API_ID, CANIF_E_PARAM_CONTROLLER);
         return;
     }
 
@@ -362,7 +367,7 @@ void CanIf_ControllerModeIndication(
             /* SWS_CANIF_00702 — DET + suppress CanSM notification */
             Det_ReportError(CANIF_MODULE_ID, 0u,
                             CANIF_CONTROLLERMODEINDICATION_API_ID,
-                            CANIF_E_PARAM_CTRLMODE);
+                            CANIF_E_PARAM_CONTROLLER);
             return;
     }
 
@@ -444,11 +449,6 @@ Std_ReturnType CanIf_SetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType Trans
 
 Std_ReturnType CanIf_GetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType* TransceiverModePtr)
 {
-    if (TransceiverModePtr == NULL_PTR) {
-        Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_GET_TRCV_MODE_API_ID, CANIF_E_PARAM_POINTER);
-        return E_NOT_OK;
-    }
-
     if (CanIf_Initialized == FALSE) {
         Det_ReportError(CANIF_MODULE_ID, 0u, CANIF_GET_TRCV_MODE_API_ID, CANIF_E_UNINIT);
         return E_NOT_OK;
